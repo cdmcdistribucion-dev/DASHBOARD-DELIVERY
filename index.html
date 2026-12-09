@@ -2249,11 +2249,11 @@ const planGrupo = new Map();
   /* Segundas vueltas (recargas): SALIDA (planilla, chofer, DNI, fecha y hora) + REP465 (Cli = cantidad de clientes).
      Por chofer y día se ordenan las salidas por hora (las filas del archivo pueden venir desordenadas):
      la primera es la 1ra vuelta y las siguientes son recargas. Mino cuenta solo las recargas de 2 clientes o más; SMK, todas. */
-  { const R = raw.EXTRA['465'] || [];
+  { const R = (raw.EXTRA['450'] || []).concat(raw.EXTRA['465'] || []);   /* el REP465 es el mismo reporte 4.50 */
     const E = D.rec = { viajes: 0, choferDia: 0, conRecarga: 0, recMino: 0, recSMK: 0, recMino1: 0, mino1: 0, desordenados: 0, sinHora: 0, sinCli: 0, sinCanal: 0, sinChofer: 0,
       horaDe: { salida: 0, salidaFecha: 0, rep465: 0, ninguna: 0 }, cliDe: { rep465: 0, rch: 0, ninguna: 0 }, canalDe: { rep465: 0, rch: 0, defecto: 0 },
       filas465: R.length, en465: 0, cols: {}, porOL: {}, meses: {}, ejemplos: [], desorden: [] };
-    const enc = raw.EXTRA_ENC['465'] || new Set();
+    const enc = new Set([...(raw.EXTRA_ENC['450'] || []), ...(raw.EXTRA_ENC['465'] || [])]);
     const pick = campo => { const al = (ALIAS['465'] || {})[campo] || [], l = [...enc];
       for (const a of al) if (l.includes(a)) return a;
       for (const a of al) if (a.length >= 5) { const h = l.find(x => x.includes(a)); if (h) return h; }
@@ -2326,8 +2326,8 @@ const planGrupo = new Map();
       if ((recM || recS) && E.ejemplos.length < 300) E.ejemplos.push([v.f, v.chofer || v.dni, v.dni, mapOL(v.ol).ol, v.p, hhmm(v.hm), v.cli == null ? '' : v.cli, canal, v.vuelta + ' de ' + v.de]);
     }
     if (!E.viajes) E.falta = 'Falta la base SALIDA (planilla, chofer, DNI y fecha) para calcular las recargas';
-    else if (!R.length) E.aviso = 'No está el REP465 en la carpeta (un archivo con "REP465" en el nombre): los clientes por viaje se cuentan desde RCH';
-    else if (!c.cli) E.aviso = 'El REP465 no trae la columna "Cli": los clientes por viaje se cuentan desde RCH. Se puede indicar en la hoja "Columnas" (base 465, dato Cli).';
+    else if (!R.length) E.aviso = 'No está el reporte 4.50 / REP465 en la carpeta (un archivo con "450" en el nombre): los clientes por viaje se cuentan desde RCH';
+    else if (!c.cli) E.aviso = 'El reporte 4.50 / REP465 no trae la columna "Cli": los clientes por viaje se cuentan desde RCH. Se puede indicar en la hoja "Columnas" (base 465, dato Cli).';
   }
   const camposExtra = [];
   const kpis = [];
@@ -3083,12 +3083,12 @@ function renderDiagnostico() {
     (() => { const E = D.rec; if (!E) return ''; const n0 = v => nf0.format(v || 0);
       const c = E.cols || {}; const col = (t, k) => t + ' ← <b>' + (c[k] ? '"' + esc(c[k]) + '"' : '(no encontrada)') + '</b>';
       const ols = Object.entries(E.porOL || {}).sort((a, b) => (b[1][0] + b[1][1]) - (a[1][0] + a[1][1]));
-      return `<h3 style="margin:18px 0 6px;font-size:15px">Segundas vueltas (recargas) · SALIDA + REP465</h3><details open><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Control del cálculo</summary><p class="sub" style="margin:6px 0;white-space:normal">${E.falta ? '<b style="color:var(--bad)">' + esc(E.falta) + '</b><br>' : ''}${E.aviso ? '<b style="color:var(--warn)">' + esc(E.aviso) + '</b><br>' : ''}
+      return `<h3 style="margin:18px 0 6px;font-size:15px">Segundas vueltas (recargas) · SALIDA + reporte 4.50 (REP465)</h3><details open><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Control del cálculo</summary><p class="sub" style="margin:6px 0;white-space:normal">${E.falta ? '<b style="color:var(--bad)">' + esc(E.falta) + '</b><br>' : ''}${E.aviso ? '<b style="color:var(--warn)">' + esc(E.aviso) + '</b><br>' : ''}
         Viajes de SALIDA (fecha + planilla): <b>${n0(E.viajes)}</b> · choferes-día: ${n0(E.choferDia)} · con más de una vuelta: ${n0(E.conRecarga)} · <b>recargas Mino (2+ clientes): ${n0(E.recMino)}</b> · <b>recargas SMK: ${n0(E.recSMK)}</b> · recargas Mino de 1 cliente (no cuentan): ${n0(E.recMino1)}.<br>
         Orden por hora: choferes-día que en el archivo venían desordenados y se reordenaron por hora: <b>${n0(E.desordenados)}</b>${E.sinHora ? ` · <span style="color:var(--warn)">choferes-día con alguna salida sin hora (se usó el orden del archivo): ${n0(E.sinHora)}</span>` : ''}.<br>
         Hora tomada de: SALIDA columna hora ${n0(E.horaDe.salida)} · SALIDA fecha con hora ${n0(E.horaDe.salidaFecha)} · REP465 ${n0(E.horaDe.rep465)} · sin hora ${n0(E.horaDe.ninguna)}.<br>
         Clientes por viaje: REP465 (Cli) ${n0(E.cliDe.rep465)} · contados en RCH ${n0(E.cliDe.rch)} · sin dato ${n0(E.cliDe.ninguna)}. Canal: REP465 ${n0(E.canalDe.rep465)} · RCH ${n0(E.canalDe.rch)} · sin dato (Mino) ${n0(E.canalDe.defecto)}.<br>
-        REP465: ${n0(E.filas465)} filas · viajes de SALIDA encontrados en el REP465: ${n0(E.en465)}. Columnas: ${col('planilla', 'planilla')} · ${col('Cli', 'cli')} · ${col('fecha', 'fecha')} · ${col('hora', 'hora')} · ${col('canal', 'canal')}${E.sinChofer ? ` · filas de SALIDA sin DNI ni chofer: ${n0(E.sinChofer)}` : ''}.<br>
+        Reporte 4.50 (REP465): ${n0(E.filas465)} filas · viajes de SALIDA encontrados en el 4.50: ${n0(E.en465)}. Columnas: ${col('planilla', 'planilla')} · ${col('Cli', 'cli')} · ${col('fecha', 'fecha')} · ${col('hora', 'hora')} · ${col('canal', 'canal')}${E.sinChofer ? ` · filas de SALIDA sin DNI ni chofer: ${n0(E.sinChofer)}` : ''}.<br>
         Por mes: ${Object.keys(E.meses || {}).sort().map(m => nomMes(m) + ' Mino ' + n0(E.meses[m][0]) + ' · SMK ' + n0(E.meses[m][1])).join(' | ') || '—'}</p>
         ${ols.length ? `<div class="tablewrap" style="max-height:none;margin-top:6px;max-width:620px"><table><thead><tr><th class="l">OL (todo el período leído)</th><th>Recargas Mino</th><th>Viajes Mino 2+ cli</th><th>Recargas SMK</th><th>Viajes SMK</th></tr></thead><tbody>${ols.map(([o, x]) => `<tr><td class="l">${esc(o)}</td><td class="num">${n0(x[0])}</td><td class="num">${n0(x[2])}</td><td class="num">${n0(x[1])}</td><td class="num">${n0(x[3])}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${(E.desorden || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Ejemplos reordenados por hora (planilla hora · clientes · canal, en el orden final)</summary><div class="tablewrap" style="max-height:320px;margin-top:6px"><table><thead><tr><th class="l">Fecha</th><th class="l">Chofer</th><th class="l">Vueltas</th></tr></thead><tbody>${E.desorden.map(x => `<tr><td class="l">${fLarga(x.f)}</td><td class="l">${esc(x.chofer)}</td><td class="l">${x.v.map((t, i) => (i + 1) + 'ª ' + esc(t)).join(' → ')}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
