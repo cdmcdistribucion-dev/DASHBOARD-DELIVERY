@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-11-27 17:45</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-09 recargas</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -457,7 +457,8 @@ const CONFIG_DEF = {
     { id: '3308', palabra: '3308|3 30 8|3-30-8|3.30.8|3_30_8|330 8|33 08', colFecha: 'F.Pedido', colPlanilla: 'Planilla', colCliente: 'Client', colDni: '', activa: true },
     { id: 'CHAT', palabra: 'CHAT TONIC|CHATTONIC|CHAT_TONIC|CHAT-TONIC|TONIC', colFecha: 'Timestamp inicio', colPlanilla: 'Nro de Planilla', colCliente: 'Nro de Cliente', colDni: '', activa: true },
     { id: '450', palabra: '4.50|4-50|4_50|4 50|450', colFecha: '', colPlanilla: '', colCliente: '', colDni: '', activa: true },
-    { id: 'FLOTA', palabra: 'FLOTA', colFecha: '', colPlanilla: '', colCliente: '', colDni: '', activa: true }
+    { id: 'FLOTA', palabra: 'FLOTA', colFecha: '', colPlanilla: '', colCliente: '', colDni: '', activa: true },
+    { id: '465', palabra: 'REP465|REP 465|REP_465|REP-465|465', colFecha: '', colPlanilla: '', colCliente: '', colDni: '', activa: true }
   ],
   kpis: [
     { codigo: 'rchHL', nombre: 'Rechazo en HL', meta: 0.020, activo: true },
@@ -470,6 +471,8 @@ const CONFIG_DEF = {
     { codigo: 'obMino', nombre: 'Ocupación de bodega Mino', meta: null, activo: true },
     { codigo: 'obSMK', nombre: 'Ocupación de bodega SMK', meta: null, activo: true },
     { codigo: 'aoc', nombre: 'Asset Occupation', meta: null, activo: true },
+    { codigo: 'recMino', nombre: 'Recargas Mino (2+ clientes)', meta: null, activo: true },
+    { codigo: 'recSMK', nombre: 'Recargas SMK', meta: null, activo: true },
     { codigo: 'radio', nombre: 'Adherencia al radio', base: 'BEES', numerador: 'contar si AB = VERDADERO', denominador: 'contar AB', mejor: 'alto', meta: 0.90, formato: '%', activo: true },
     { codigo: 'notif', nombre: 'Tiempo de notificación', base: 'BEES', numerador: 'contar si R <> <2 minutes; <10 seconds', denominador: 'contar si F <> 0', mejor: 'bajo', meta: null, formato: '%', activo: true },
     { codigo: 'refac', nombre: 'Refacturaciones', base: '3308 + CHAT', numerador: '(automático) clientes refacturados', denominador: '(automático) clientes atendidos', mejor: 'bajo', meta: 0.01, formato: '%', activo: true }
@@ -490,9 +493,13 @@ const KPIS_NUCLEO = {
   /* Ocupación de bodega: paletas vendidas / viajes. Se ve en general y por canal, no por OL ni por chofer */
   ob: { num: 'palP', den: 'viajes', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes', soloResumen: true, requiere: 'pal' },
   obMino: { num: 'palMinoP', den: 'viaMino', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes Mino', soloResumen: true, requiere: 'pal', general: { num: 'palP', den: 'viajes' } },
-  obSMK: { num: 'palSMKP', den: 'viaSMK', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes SMK', soloResumen: true, requiere: 'pal', general: { num: 'palP', den: 'viajes' } }
+  obSMK: { num: 'palSMKP', den: 'viaSMK', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes SMK', soloResumen: true, requiere: 'pal', general: { num: 'palP', den: 'viajes' } },
+  /* Segundas vueltas (recargas): cantidad de viajes que no son la primera salida del chofer en el día (por hora de salida).
+     Mino: solo las recargas de 2 clientes o más (columna Cli del REP465). Solo seguimiento: sin semáforo ni puntaje. */
+  recMino: { num: 'recMino', den: 'vtMino', cuenta: true, fmt: 'cnt', mejor: 'bajo', neutro: true, tol: 0.1, lbl: 'viajes Mino de 2+ clientes', requiere: 'rec' },
+  recSMK: { num: 'recSMK', den: 'vtSMK', cuenta: true, fmt: 'cnt', mejor: 'bajo', neutro: true, tol: 0.1, lbl: 'viajes SMK', requiere: 'rec' }
 };
-const CAMPOS_NUCLEO = ['refN', 'refD', 'hlVta', 'rmdDet', 'aoSum', 'aoN', 'modTotSA', 'modEntSA', 'modEntORchSA', 'viajesT', 'palP', 'palMinoP', 'palSMKP', 'viajesD', 'viajesC', 'viajesS', 'hlPedSA', 'hlRchSA', 'pedSA', 'pedRchSA', 'pal', 'palMino', 'palSMK', 'viaMino', 'viaSMK', 'viajes', 'ped', 'pedRch', 'hlPed', 'hlRch', 'modTot', 'modEnt', 'modEntORch', 'rmdSum', 'rmdN'];
+const CAMPOS_NUCLEO = ['refN', 'refD', 'hlVta', 'rmdDet', 'aoSum', 'aoN', 'modTotSA', 'modEntSA', 'modEntORchSA', 'viajesT', 'palP', 'palMinoP', 'palSMKP', 'viajesD', 'viajesC', 'viajesS', 'hlPedSA', 'hlRchSA', 'pedSA', 'pedRchSA', 'pal', 'palMino', 'palSMK', 'viaMino', 'viaSMK', 'viajes', 'ped', 'pedRch', 'hlPed', 'hlRch', 'modTot', 'modEnt', 'modEntORch', 'rmdSum', 'rmdN', 'recMino', 'recSMK', 'vtMino', 'vtSMK'];
 /* Datos de RCH/RMD que se pueden usar como numerador o denominador de un KPI nuevo */
 const REF_NUCLEO = {
   viajes: ['viajes', 'viajes'], pedidos: ['ped', 'pedidos'], pedidosrechazados: ['pedRch', 'pedidos rechazados'],
@@ -583,7 +590,8 @@ const ALIAS_DEF = {
     planilla: ['planilla', 'nplanilla', 'nroplanilla', 'numeroplanilla', 'nplan'],
     chofer: ['chofer', 'nombrechofer', 'nombre', 'conductor'],
     dni: ['dni', 'documento', 'nrodocumento', 'dnichofer'],
-    ol: ['ol', 'operadorlogistico', 'operador', 'transportista']
+    ol: ['ol', 'operadorlogistico', 'operador', 'transportista'],
+    hora: ['horasalida', 'horadesalida', 'hsalida', 'horainicio', 'horario', 'hora']
   },
   RCH: {
     fecha: ['fecha', 'fechaentrega', 'fechadeentrega', 'anomesdiaentrega'],
@@ -659,6 +667,16 @@ const ALIAS_DEF = {
     capKg: ['capmaxdepeso', 'capmaxpeso', 'capacidadmaximadepeso', 'capacidadmaxima'],
     ol: ['transportista', 'operadorlogistico', 'dsocfletero', 'fletero', 'empresa', 'ol']
   },
+  /* REP465: un viaje por planilla con la cantidad de clientes (Cli) y, si la trae, la hora de salida */
+  '465': {
+    fecha: ['fechasalida', 'fechadesalida', 'fechaentrega', 'fechadeentrega', 'fechaplanilla', 'fechaviaje', 'fecha'],
+    planilla: ['nroplanilla', 'nplanilla', 'numeroplanilla', 'idplanilla', 'planilla', 'nroviaje', 'viaje'],
+    cli: ['cli', 'clientes', 'cantclientes', 'cantidadclientes', 'cantidaddeclientes', 'cantcli', 'qcli', 'qclientes', 'totalclientes', 'nclientes'],
+    hora: ['horasalida', 'horadesalida', 'hsalida', 'horainicio', 'horaviaje', 'horario', 'hora'],
+    canal: ['canal', 'dsegvta1', 'dsegvta', 'segmento', 'segmentoventa'],
+    dni: ['dnichofer', 'dni', 'documento', 'nrodocumento'],
+    ol: ['transportista', 'operadorlogistico', 'dsocfletero', 'fletero', 'ol']
+  },
   FLOTA: {
     patente: ['patente', 'dominio', 'codigounidad', 'codunidad', 'unidad', 'vehiculo', 'camion', 'udc'],
     capKg: ['cargautil', 'capacidadkg', 'capacidadkilos', 'capacidadenkg', 'capacidadenkilos', 'capkg', 'capacidadpeso', 'kgcapacidad', 'capacidadtoneladas'],
@@ -680,7 +698,7 @@ let ALIAS = JSON.parse(JSON.stringify(ALIAS_DEF));
 
 /* Nombres legibles de cada dato, para la hoja "Columnas" del Excel de configuración */
 const DATOS_LBL = {
-  SALIDA: { fecha: 'Fecha', planilla: 'Planilla', chofer: 'Chofer', dni: 'DNI', ol: 'OL' },
+  SALIDA: { fecha: 'Fecha', planilla: 'Planilla', chofer: 'Chofer', dni: 'DNI', ol: 'OL', hora: 'Hora de salida' },
   RCH: { fecha: 'Fecha', planilla: 'Planilla', cliente: 'Cliente', seg: 'Segmento', cjPed: 'Cajas pedidas', hlPed: 'HL pedidos',
     cjRch: 'Cajas rechazadas', hlRch: 'HL rechazados', cjVta: 'Cajas venta bruta', hlVta: 'HL venta bruta', cntPed: 'Pedidos', cModTot: 'Mod Tot', cModEnt: 'Mod Entregadas', cModER: 'Mod Ent + Rch Tot', cModUni: 'Modulacion Unificada', cModSic: 'Modulacion SIC', olRch: 'OL', socFl: 'Soc. fletero', flD: 'D.Fletero', pal: 'Paletas', motRch: 'Motivo rechazo', cliRs: 'Razón social', cliDir: 'Dirección', cliLoc: 'Localidad' },
   MOD: { fecha: 'Fecha', cliente: 'Cliente', motivo: 'Motivo' },
@@ -688,7 +706,8 @@ const DATOS_LBL = {
   COMB: { chofer: 'Chofer (MOTORISTA)', dni: 'DNI', fecha: 'Fecha (DATA)', media: 'Media km/l (MÉDIA)', meta: 'Meta km/l (META)' },
   RMD: { fpunt: 'Fecha puntuacion', fent: 'Fecha entrega', fecha: 'Fecha', planilla: 'Planilla', cliente: 'Cliente', puntaje: 'Puntaje', coment: 'Comentario' },
   '450': { fecha: 'Fecha', planilla: 'Planilla', patente: 'Patente', kilos: 'Peso facturado', pallets: 'Pallets facturados', pctPal: '% Plt', capKg: 'Cap max de peso', ol: 'OL' },
-  FLOTA: { patente: 'Patente', capKg: 'Carga util', capMax: 'Cap max', capPal: 'Paletas' }
+  FLOTA: { patente: 'Patente', capKg: 'Carga util', capMax: 'Cap max', capPal: 'Paletas' },
+  '465': { fecha: 'Fecha', planilla: 'Planilla', cli: 'Cli (cantidad de clientes)', hora: 'Hora de salida', canal: 'Canal', dni: 'DNI', ol: 'OL' }
 };
 let LETRAS = {};
 function esOlConocido(v) {
@@ -703,7 +722,7 @@ function aplicarColumnas() {
   for (const c of CONFIG.columnas || []) {
     let b = String(c.base || '').toUpperCase().trim();
     if (/NEXUS|SIC|MODUL/.test(b)) b = 'MOD';
-    if (/^4\W?50$/.test(b)) b = '450'; if (/FLOTA/.test(b)) b = 'FLOTA';
+    if (/^4\W?50$/.test(b)) b = '450'; if (/FLOTA/.test(b)) b = 'FLOTA'; if (/465/.test(b)) b = '465';
     if (!ALIAS[b]) continue;
     const lbl = DATOS_LBL[b];
     const campo = Object.keys(lbl).find(k => norm(k) === norm(c.campo) || norm(lbl[k]) === norm(c.campo));
@@ -1002,7 +1021,7 @@ function leerConfigLibro(wb) {
   if (col) cfg.columnas = col.filter(r => txt(r.b) && txt(r.d) && txt(r.e)).map(r => ({ base: txt(r.b), campo: txt(r.d), encabezado: txt(r.e) }));
   const bas = tablaConfig(hojaConfig(wb, 'Bases'), { id: ['base', 'nombre'], pal: ['palabraenelnombre', 'palabra'], f: ['columnafecha'], p: ['columnaplanilla'], c: ['columnacliente'], d: ['columnadni'], o: ['columnaol', 'columnaoperador'], a: ['activa', 'activo'] });
   if (bas) cfg.bases = bas.filter(r => txt(r.id)).map(r => ({ id: txt(r.id).toUpperCase(), palabra: txt(r.pal) || txt(r.id), colFecha: txt(r.f), colPlanilla: txt(r.p), colCliente: txt(r.c), colDni: txt(r.d), colOl: txt(r.o), activa: siNo(r.a, true) }));
-  if (bas) for (const d of CONFIG_DEF.bases) if (['450', 'FLOTA', '3308', 'CHAT'].includes(d.id) && !cfg.bases.some(x => x.id === d.id)) cfg.bases.push(JSON.parse(JSON.stringify(d)));
+  if (bas) for (const d of CONFIG_DEF.bases) if (['450', 'FLOTA', '465', '3308', 'CHAT'].includes(d.id) && !cfg.bases.some(x => x.id === d.id)) cfg.bases.push(JSON.parse(JSON.stringify(d)));
   if (bas) cfg.bases = cfg.bases.filter(x => x.id !== 'REFAC');   /* REFAC quedó reemplazada por 3 30 8 + Chat Tonic */   /* bases de Asset Occupation aunque la hoja Bases no las tenga */
   const kp = tablaConfig(hojaConfig(wb, 'KPIs'), { cod: ['codigo'], n: ['kpi', 'indicador', 'nombre'], b: ['base'], nu: ['numerador'], de: ['denominador'], m: ['mejor'], me: ['meta'], fo: ['formato'], a: ['activo', 'activa'], t: ['tolerancia'] });
   if (kp) cfg.kpis = kp.filter(r => txt(r.n) || txt(r.cod)).map((r, i) => {
@@ -1032,6 +1051,7 @@ function leerConfigLibro(wb) {
 /* Bases nuevas: cada fila queda como {encabezado normalizado: valor} */
 function matrizGenerica(mat, b) {
   const buscadas = [b.colFecha, b.colPlanilla, b.colCliente, b.colDni].filter(Boolean).map(norm);
+  if (b && b.id === '465') for (const l of Object.values(ALIAS['465'] || {})) for (const a of l) buscadas.push(a);
   for (const k of CONFIG.kpis) if (k.base === b.id) for (const e of [k.numerador, k.denominador]) for (const c of columnasDeExpr(e)) if (!/^[A-Za-z]{1,3}$/.test(String(c).trim())) buscadas.push(norm(c));
   let fila = -1, mejor = -1;
   const lim = Math.min(mat.length, 25);
@@ -1043,7 +1063,7 @@ function matrizGenerica(mat, b) {
   }
   if (fila < 0) return { registros: [], encabezados: [] };
   const enc = (mat[fila] || []).map((h, j) => norm(h) || ('col' + j));
-  if (b && b.id === '450') { const vis = {}; for (let j = 0; j < enc.length; j++) { const h = enc[j]; vis[h] = (vis[h] || 0) + 1; if (vis[h] > 1) enc[j] = h + '_' + vis[h]; } }   /* encabezados repetidos (Fecha, Camion, Descr.Reducida) */
+  if (b && (b.id === '450' || b.id === '465')) { const vis = {}; for (let j = 0; j < enc.length; j++) { const h = enc[j]; vis[h] = (vis[h] || 0) + 1; if (vis[h] > 1) enc[j] = h + '_' + vis[h]; } }   /* encabezados repetidos (Fecha, Camion, Descr.Reducida) */
   const registros = [];
   for (let i = fila + 1; i < mat.length; i++) {
     const r = mat[i]; if (!r) continue;
@@ -1301,6 +1321,52 @@ function evaluar(e, rec) {
   return num(rec[e.key]);
 }
 
+/* ---------- segundas vueltas (recargas) ---------- */
+/* Hora del día en minutos desde un valor de Excel: 0,25 (fracción) · fecha-hora (46000,25) · "06:15" · "6:15 p.m." · "09/12/2026 06:15".
+   null si no trae hora (una fecha sola no tiene hora). */
+function horaMin(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) { if (isNaN(v)) return null; const m = v.getHours() * 60 + v.getMinutes(); return m > 0 ? m : null; }
+  if (typeof v === 'number') {
+    if (!isFinite(v) || v <= 0) return null;
+    if (v < 1) return Math.round(v * 1440) % 1440 || null;
+    const fr = v - Math.floor(v);
+    return v > 20000 && v < 80000 && fr > 1e-6 ? Math.round(fr * 1440) % 1440 || null : null;
+  }
+  const t = String(v).trim();
+  const m = t.match(/(?:^|[^\d])(\d{1,2}):(\d{2})(?::\d{2}(?:[.,]\d+)?)?\s*([ap])?\.?\s*m?\.?/i);
+  if (m) {
+    let h = +m[1]; const mi = +m[2];
+    if (m[3]) { const ap = m[3].toLowerCase(); if (ap === 'p' && h < 12) h += 12; if (ap === 'a' && h === 12) h = 0; }
+    return h < 24 && mi < 60 ? (h * 60 + mi) || null : null;
+  }
+  if (/^\d+([.,]\d+)?$/.test(t)) return horaMin(num(t));
+  return null;
+}
+/* Ordena las salidas de cada chofer en el día y numera las vueltas (1 = primera salida, 2+ = recarga).
+   viajes: [{ g: chofer|día, hm: minutos o null, ord: posición en el archivo }]. Se ordena por hora; el orden
+   del archivo solo desempata o se usa si falta la hora. Devuelve cuántos choferes-día venían desordenados en el archivo. */
+function numerarVueltas(viajes) {
+  const grupos = new Map();
+  for (const v of viajes) { let l = grupos.get(v.g); if (!l) grupos.set(v.g, l = []); l.push(v); }
+  const st = { choferDia: grupos.size, conRecarga: 0, desordenados: 0, sinHora: 0, ejemplosDesorden: [] };
+  for (const l of grupos.values()) {
+    const porArchivo = l.slice().sort((a, b) => a.ord - b.ord);
+    const todasConHora = l.every(v => v.hm != null);
+    if (l.length > 1 && !todasConHora) st.sinHora++;
+    l.sort((a, b) => {
+      if (a.hm != null && b.hm != null && a.hm !== b.hm) return a.hm - b.hm;
+      if (a.hm != null && b.hm == null && !todasConHora) return -1;
+      if (b.hm != null && a.hm == null && !todasConHora) return 1;
+      return a.ord - b.ord;
+    });
+    l.forEach((v, i) => { v.vuelta = i + 1; v.de = l.length; });
+    if (l.length > 1) st.conRecarga++;
+    if (l.some((v, i) => v !== porArchivo[i])) { st.desordenados++; if (st.ejemplosDesorden.length < 30) st.ejemplosDesorden.push(l.map(v => v)); }
+  }
+  return st;
+}
+
 /* ---------- canal ---------- */
 function canalDe(seg) {
   const s = String(seg || '').trim();
@@ -1405,6 +1471,7 @@ const addDiasP = (f, n) => { const d = new Date(f + 'T00:00:00Z'); d.setUTCDate(
 function procesar(raw) {
   _mapOL.clear();
   const DF = { fechas: [] };
+  raw.SALIDA.forEach((r, i) => { r._ord = i; r._hm = horaMin(r.hora); r._hmDe = r._hm != null ? 'hora' : ''; if (r._hm == null) { r._hm = horaMin(r.fecha); if (r._hm != null) r._hmDe = 'fecha'; } });
   normalizarFechas(raw.RCH, ['fecha'], 'RCH', DF);
   /* SALIDA después de RCH: las fechas ambiguas (día y mes de 1 a 12) se validan contra el rango de fechas de RCH */
   { const rr = { min: '', max: '', porPlan: new Map() }; for (const r of raw.RCH) { const f = r.fecha; if (f && /^\d{4}-/.test(f)) { if (!rr.min || f < rr.min) rr.min = f; if (!rr.max || f > rr.max) rr.max = f; const p0 = llaveP(r.planilla); if (p0) { let st = rr.porPlan.get(p0); if (!st) { st = new Set(); rr.porPlan.set(p0, st); } st.add(f); } } } normalizarFechas(raw.SALIDA, ['fecha'], 'SALIDA', DF, rr); }
@@ -1892,7 +1959,7 @@ function procesar(raw) {
 
   /* Filas agregadas por fecha + chofer + OL + canal */
   const grupos = new Map();
-  const base = (f, dni, ol, canal) => ({ f, dni, ol, canal, viajesD: 0, viajesT: 0, viajesC: 0, viajesS: 0, pal: 0, palMino: 0, palSMK: 0, palP: 0, palMinoP: 0, palSMKP: 0, viaMino: 0, viaSMK: 0, viajes: 0, ped: 0, pedRch: 0, hlPed: 0, hlRch: 0, hlVta: 0, hlPedSA: 0, hlRchSA: 0, pedSA: 0, pedRchSA: 0, modTot: 0, modEnt: 0, modEntORch: 0, modTotSA: 0, modEntSA: 0, modEntORchSA: 0, aoSum: 0, aoN: 0, rmdDet: 0, rmdSum: 0, rmdN: 0, refN: 0, refD: 0 });
+  const base = (f, dni, ol, canal) => ({ f, dni, ol, canal, viajesD: 0, viajesT: 0, viajesC: 0, viajesS: 0, pal: 0, palMino: 0, palSMK: 0, palP: 0, palMinoP: 0, palSMKP: 0, viaMino: 0, viaSMK: 0, viajes: 0, ped: 0, pedRch: 0, hlPed: 0, hlRch: 0, hlVta: 0, hlPedSA: 0, hlRchSA: 0, pedSA: 0, pedRchSA: 0, modTot: 0, modEnt: 0, modEntORch: 0, modTotSA: 0, modEntSA: 0, modEntORchSA: 0, aoSum: 0, aoN: 0, rmdDet: 0, rmdSum: 0, rmdN: 0, refN: 0, refD: 0, recMino: 0, recSMK: 0, vtMino: 0, vtSMK: 0 });
   /* Viajes como el taco: cada fila de una planilla vale 1 / (filas de esa planilla).
      Así una planilla que reparte en Mino y SMK suma 1 viaje en total, repartido entre los canales. */
   const grupOL = new Map();
@@ -2179,6 +2246,89 @@ const planGrupo = new Map();
       }
     }
   }
+  /* Segundas vueltas (recargas): SALIDA (planilla, chofer, DNI, fecha y hora) + REP465 (Cli = cantidad de clientes).
+     Por chofer y día se ordenan las salidas por hora (las filas del archivo pueden venir desordenadas):
+     la primera es la 1ra vuelta y las siguientes son recargas. Mino cuenta solo las recargas de 2 clientes o más; SMK, todas. */
+  { const R = raw.EXTRA['465'] || [];
+    const E = D.rec = { viajes: 0, choferDia: 0, conRecarga: 0, recMino: 0, recSMK: 0, recMino1: 0, mino1: 0, desordenados: 0, sinHora: 0, sinCli: 0, sinCanal: 0, sinChofer: 0,
+      horaDe: { salida: 0, salidaFecha: 0, rep465: 0, ninguna: 0 }, cliDe: { rep465: 0, rch: 0, ninguna: 0 }, canalDe: { rep465: 0, rch: 0, defecto: 0 },
+      filas465: R.length, en465: 0, cols: {}, porOL: {}, meses: {}, ejemplos: [], desorden: [] };
+    const enc = raw.EXTRA_ENC['465'] || new Set();
+    const pick = campo => { const al = (ALIAS['465'] || {})[campo] || [], l = [...enc];
+      for (const a of al) if (l.includes(a)) return a;
+      for (const a of al) if (a.length >= 5) { const h = l.find(x => x.includes(a)); if (h) return h; }
+      return null; };
+    const c = E.cols = R.length ? { fecha: pick('fecha'), planilla: pick('planilla'), cli: pick('cli'), hora: pick('hora'), canal: pick('canal'), dni: pick('dni') } : {};
+    /* REP465 por planilla: fecha, clientes, hora y canal */
+    const r465 = new Map();
+    if (R.length && c.planilla) for (let i = 0; i < R.length; i++) {
+      const r = R[i], p = llaveP(r[c.planilla]); if (!p) continue;
+      const f = c.fecha ? fechaTexto(r[c.fecha]) : '';
+      let l = r465.get(p); if (!l) r465.set(p, l = []);
+      let v = l.find(x => x.f === f); if (!v) l.push(v = { f, cli: [], hm: null, canal: '' });
+      if (c.cli && String(r[c.cli] == null ? '' : r[c.cli]).trim() !== '') v.cli.push(num(r[c.cli]));
+      if (v.hm == null) v.hm = horaMin(c.hora ? r[c.hora] : null) ?? (c.fecha ? horaMin(r[c.fecha]) : null);
+      if (!v.canal && c.canal && String(r[c.canal] == null ? '' : r[c.canal]).trim()) v.canal = canalDe(r[c.canal]);
+    }
+    const de465 = (p, f) => { const l = r465.get(p); if (!l) return null; let mejor = null, dm = 99;
+      for (const x of l) { const d = x.f && f ? Math.abs((new Date(x.f) - new Date(f)) / 864e5) : (l.length === 1 ? 0 : 99); if (d <= 3 && d < dm) { dm = d; mejor = x; } } return mejor; };
+    /* RCH por fecha + planilla: clientes distintos y canal (el de la mayoría de los clientes), de respaldo */
+    const rchFP = new Map();
+    for (const x of rch) { const k = x.f + '|' + x.planilla; let o = rchFP.get(k); if (!o) rchFP.set(k, o = { cli: new Set(), Mino: 0, SMK: 0 }); o.cli.add(x.cliente); o[x.canal === 'SMK' ? 'SMK' : 'Mino']++; }
+    /* Un viaje por fecha + planilla de SALIDA */
+    const viajes = [], vistos = new Set();
+    for (const r of raw.SALIDA) {
+      const p = llaveP(r.planilla), f = fechaTexto(r.fecha); if (!p || !f) continue;
+      const k = f + '|' + p; if (vistos.has(k)) continue; vistos.add(k);
+      const dni = llave(r.dni), ch = String(r.chofer || '').trim();
+      if (!dni && !ch) { E.sinChofer++; continue; }
+      const x = de465(p, f), o = rchFP.get(k);
+      let hm = r._hm, hmDe = r._hmDe === 'hora' ? 'salida' : r._hmDe === 'fecha' ? 'salidaFecha' : '';
+      if (hm == null && x && x.hm != null) { hm = x.hm; hmDe = 'rep465'; }
+      E.horaDe[hmDe || 'ninguna']++;
+      let cli = null, cliDe = 'ninguna';
+      if (x && x.cli.length) { cli = x.cli.length > 1 && x.cli.every(y => y === x.cli[0]) ? x.cli[0] : (x.cli.length === 1 ? x.cli[0] : Math.max(...x.cli)); cliDe = 'rep465'; }
+      else if (o && o.cli.size) { cli = o.cli.size; cliDe = 'rch'; }
+      E.cliDe[cliDe]++;
+      let canal = '', canDe = 'defecto';
+      if (x && x.canal) { canal = x.canal; canDe = 'rep465'; }
+      else if (o) { canal = o.SMK > o.Mino ? 'SMK' : 'Mino'; canDe = 'rch'; }
+      else canal = 'Mino';
+      E.canalDe[canDe]++;
+      if (x) E.en465++;
+      viajes.push({ g: f + '|' + (dni || 'N:' + norm(ch)), f, p, dni, chofer: ch, ol: String(r.ol || '').trim() || 'Sin OL', hm, ord: r._ord, cli, canal });
+    }
+    E.viajes = viajes.length;
+    const st = numerarVueltas(viajes);
+    Object.assign(E, { choferDia: st.choferDia, conRecarga: st.conRecarga, desordenados: st.desordenados, sinHora: st.sinHora });
+    const hhmm = m => m == null ? 's/hora' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    E.desorden = st.ejemplosDesorden.slice(0, 15).map(l => ({ f: l[0].f, chofer: l[0].chofer || l[0].dni, v: l.map(v => v.p + ' ' + hhmm(v.hm) + ' (' + (v.cli == null ? '?' : v.cli) + ' cli, ' + v.canal + ')') }));
+    for (const v of viajes) {
+      const mino = v.canal !== 'SMK', rec = v.vuelta > 1;
+      if (mino && v.cli == null) E.sinCli++;
+      const cuentaMino = mino && v.cli != null && v.cli >= 2;
+      if (mino && rec && v.cli != null && v.cli < 2) E.recMino1++;
+      if (mino && v.cli != null && v.cli < 2) E.mino1++;
+      const recM = rec && cuentaMino ? 1 : 0, recS = rec && !mino ? 1 : 0;
+      E.recMino += recM; E.recSMK += recS;
+      /* OL y chofer como en el resto del tablero: los OL no propios (Aguanor, EB…) quedan ocultos */
+      const canal = mino ? 'Mino' : 'SMK';
+      let g;
+      if (v.ol === 'Sin OL' || olExcluido(v.ol, v.f) || mapOL(v.ol).ol === AGUANOR) {
+        const kh = 'RH|' + v.f + '|' + canal; g = grupos.get(kh); if (!g) { g = base(v.f, '', OL_OCULTO, canal); g.olOrig = 'Recargas sin OL propio'; grupos.set(kh, g); }
+      } else {
+        const o = mapOL(v.ol), kk = 'R|' + v.f + '|' + v.dni + '|' + o.ol + '|' + o.orig + '|' + canal;
+        g = grupos.get(kk); if (!g) { g = base(v.f, v.dni, o.ol, canal); g.olOrig = o.orig; grupos.set(kk, g); }
+        const po = E.porOL[o.ol] || (E.porOL[o.ol] = [0, 0, 0, 0]); po[0] += recM; po[1] += recS; po[2] += cuentaMino ? 1 : 0; po[3] += mino ? 0 : 1;
+      }
+      g.recMino += recM; g.recSMK += recS; g.vtMino += cuentaMino ? 1 : 0; g.vtSMK += mino ? 0 : 1;
+      const mm = E.meses[v.f.slice(0, 7)] || (E.meses[v.f.slice(0, 7)] = [0, 0]); mm[0] += recM; mm[1] += recS;
+      if ((recM || recS) && E.ejemplos.length < 300) E.ejemplos.push([v.f, v.chofer || v.dni, v.dni, mapOL(v.ol).ol, v.p, hhmm(v.hm), v.cli == null ? '' : v.cli, canal, v.vuelta + ' de ' + v.de]);
+    }
+    if (!E.viajes) E.falta = 'Falta la base SALIDA (planilla, chofer, DNI y fecha) para calcular las recargas';
+    else if (!R.length) E.aviso = 'No está el REP465 en la carpeta (un archivo con "REP465" en el nombre): los clientes por viaje se cuentan desde RCH';
+    else if (!c.cli) E.aviso = 'El REP465 no trae la columna "Cli": los clientes por viaje se cuentan desde RCH. Se puede indicar en la hoja "Columnas" (base 465, dato Cli).';
+  }
   const camposExtra = [];
   const kpis = [];
   const tienePal = raw.RCH.slice(0, 2000).some(r => r.pal !== undefined);
@@ -2192,6 +2342,7 @@ const planGrupo = new Map();
       if (kc.mejor) k.mejor = kc.mejor;   /* "Mejor" de la hoja KPIs (alto / bajo) manda sobre el valor por defecto */
       if (nuc.requiere === 'pal' && !tienePal) k.pendiente = 'Falta la columna "Paletas" en RCH';
       if (nuc.requiere === 'refac' && !(D.refac && D.refac.visitas)) k.pendiente = (D.refac && D.refac.falta) || 'Falta la bajada 3 30 8 o la de Chat Tonic en la carpeta';
+      if (nuc.requiere === 'rec' && !(D.rec && D.rec.viajes)) k.pendiente = (D.rec && D.rec.falta) || 'Falta la base SALIDA en la carpeta';
       if (nuc.requiere === 'ao' && !(D.ao && D.ao.viajes)) k.pendiente = (D.ao && D.ao.falta) || 'Falta el reporte 4.50 o el maestro de flota en la carpeta';
       kpis.push(k); continue;
     }
@@ -2614,6 +2765,10 @@ function renderResumen() {
   /* OL desviados del target: por OL en el período (con el filtro de canal, sin el de OL) */
   const olSums = [...noListar(agrupar(filasBase().filter(x => x.f >= r.desde && x.f <= r.hasta && (!S.canal || x.canal === S.canal)), x => x.ol)).entries()].map(([ol, rows]) => [ol, sumar(rows)]);
   const desvOL = k => {
+    if (k.neutro) {   /* recargas: la cantidad de cada OL en el canal del indicador */
+      const l = olSums.map(([ol, sx]) => ({ ol, v: valor(k, sx, true) })).filter(x => x.v).sort((a, b) => b.v - a.v);
+      return l.length ? `<div class="desv" style="margin-top:6px;font-size:12px;line-height:1.5;text-align:left"><span style="color:var(--muted)">Por OL:</span> ${l.map(x => `<span style="white-space:nowrap"><b>${esc(x.ol)}</b> ${fmt(k, x.v)}</span>`).join(' · ')}</div>` : `<div class="desv" style="margin-top:6px;font-size:12px;color:var(--muted)">Sin recargas en el período</div>`;
+    }
     if (k.soloResumen || k.meta == null) return '';
     const l = olSums.map(([ol, sx]) => ({ ol, v: valor(k, sx, true) })).filter(x => x.v != null && estado(k, x.v) !== 'ok' && estado(k, x.v) !== 'none')
       .sort((a, b) => k.mejor === 'bajo' ? b.v - a.v : a.v - b.v);
@@ -2624,7 +2779,7 @@ function renderResumen() {
   box.innerHTML = KPIS.map(k => {
     if (k.pendiente) return `<div class="kpi pending"><div class="name"><span>${k.nombre}</span><span class="status none">Sin datos</span></div><div class="value">—</div><div class="row">${k.pendiente}</div></div>`;
     const v = valor(k, s), va = valor(k, sa), st = estado(k, v); const d = (v != null && va != null) ? v - va : null;
-    const igual = d != null && Math.abs(d) < (k.fmt === 'pct' ? 0.0005 : 0.005); const mejora = d == null ? null : (k.mejor === 'bajo' ? d < 0 : d > 0);
+    const igual = d != null && Math.abs(d) < (k.fmt === 'pct' ? 0.0005 : 0.005); const mejora = d == null || k.neutro ? null : (k.mejor === 'bajo' ? d < 0 : d > 0);
     const [n, u] = fmtParts(k, v);
     const esRmd = k.id === 'rmd';
     const meta = k.meta != null ? k.meta : (k.fmt === 'pct' ? 0.5 : esRmd ? 4 : (v || 1));
@@ -2639,11 +2794,11 @@ function renderResumen() {
     const base = k.cuenta ? `de ${nf0.format(Math.round(s[k.den] || 0))} ${k.lbl || ''}${s[k.den] ? ' (' + nf1.format(100 * (s[k.num] || 0) / s[k.den]) + '%)' : ''}` : k.id.startsWith('ob') ? `${nf0.format(Math.round(s[k.num] || 0))} paletas · ${nf0.format(Math.round(s[k.den] || 0))} viajes` : `${nf0.format(Math.round(s[(S.sinAg && k.sinAg ? k.sinAg : k).den] || 0))} ${k.lbl || ''}${k.sinAg && !k.sinAg.soloOL ? (S.sinAg ? ' · oficial' : ' · no oficial') : ''}`;
     const colorBarra = st === 'ok' ? 'good' : st === 'warn' ? 'warn' : st === 'bad' ? 'bad' : 'axis';
     return `<button class="kpi" data-k="${k.id}" aria-pressed="${S.kpi === k.id}">
-      <div class="name"><span>${k.nombre}</span><span class="status ${st}">${TXT_ESTADO[st]}</span></div>
+      <div class="name"><span>${k.nombre}</span><span class="status ${st}">${k.neutro ? 'Seguimiento' : TXT_ESTADO[st]}</span></div>
       <div class="value">${n}<small>${u}</small></div>
       <div class="gauge"${k.meta != null ? ` title="Meta ${fmt(k, k.meta)}"` : ''}><i style="width:${pos * 100}%;background:var(--${colorBarra})"></i>${k.meta != null ? `<b style="left:calc(${mpos * 100}% - 1px)"></b>` : ''}</div>
       ${sp}
-      <div class="row"><span class="delta">${d == null ? 'Sin comparación' : igual ? `Igual que ${ra.nombre}` : `<span class="${mejora ? 'better' : 'worse'}">${mejora ? '▲' : '▼'}</span> ${fmtDelta(k, d)} vs ${ra.nombre}`}</span><span>${base}</span></div>
+      <div class="row"><span class="delta">${d == null ? 'Sin comparación' : igual ? `Igual que ${ra.nombre}` : `<span class="${mejora == null ? '' : mejora ? 'better' : 'worse'}">${(mejora == null ? d > 0 : mejora) ? '▲' : '▼'}</span> ${fmtDelta(k, d)} vs ${ra.nombre}`}</span><span>${base}</span></div>
       ${desvOL(k)}
     </button>`;
   }).join('') + tarjetaPdvc(r, ra);
@@ -2685,9 +2840,9 @@ function renderResumen() {
 
   if (k.soloResumen) { document.getElementById('watchSub').textContent = `«${k.nombre}» se mide en general y por canal, no por chofer`; document.getElementById('watch').innerHTML = ''; return; }
   const gCh = agrupar(filtrar(r, true).filter(x => x.dni), x => x.dni);
-  let lista = [...gCh.entries()].map(([dni, rows]) => { const sx = sumar(rows); return { dni, v: valor(k, sx), viajes: Math.round(sx.viajes) }; }).filter(x => (k.id === 'rmd' || x.viajes >= S.min) && x.v != null && estado(k, x.v) !== 'ok');
+  let lista = [...gCh.entries()].map(([dni, rows]) => { const sx = sumar(rows); return { dni, v: valor(k, sx), viajes: Math.round(sx.viajes) }; }).filter(x => (k.id === 'rmd' || x.viajes >= S.min) && x.v != null && estado(k, x.v) !== 'ok' && !(k.neutro && !x.v));
   lista.sort((a, b) => k.mejor === 'bajo' ? b.v - a.v : a.v - b.v); lista = lista.slice(0, 6);
-  document.getElementById('watchSub').textContent = k.id === 'rmd' ? `Peores en «${k.nombre}» (todos los choferes calificados, sin mínimo de viajes)` : `Peores en «${k.nombre}» con al menos ${S.min} viajes en el período`;
+  document.getElementById('watchSub').textContent = k.neutro ? `Choferes con más «${k.nombre}» en el período (al menos ${S.min} viajes)` : k.id === 'rmd' ? `Peores en «${k.nombre}» (todos los choferes calificados, sin mínimo de viajes)` : `Peores en «${k.nombre}» con al menos ${S.min} viajes en el período`;
   document.getElementById('watch').innerHTML = lista.length ? lista.map(x => { const st = estado(k, x.v); return `<li data-dni="${esc(x.dni)}"><span><b>${esc(nombreChofer(x.dni))}</b><small>DNI ${esc(x.dni)} · ${esc((DATA.choferes[x.dni] || {}).ol || '')} · ${x.viajes} viajes</small></span><span class="num" style="font-size:16px;font-weight:600">${fmt(k, x.v)}</span><span class="status ${st}">${TXT_ESTADO[st]}</span></li>`; }).join('') : `<li style="cursor:default"><span>Ningún chofer con ${S.min} viajes o más está fuera de meta.</span></li>`;
   document.querySelectorAll('#watch li[data-dni]').forEach(li => li.onclick = () => abrirChofer(li.dataset.dni));
 }
@@ -2701,6 +2856,7 @@ const KPI_GENERAL = { id: 'general', nombre: 'Todos los indicadores (puntaje gen
 function puntajeGeneral(rows, kpis) {
   const ac = new Map(rows.map(x => [x, [0, 0]]));
   for (const k of kpis) {
+    if (k.neutro) continue;   /* indicadores de seguimiento (recargas): no entran en el puntaje */
     const con = rows.filter(x => x[k.id] != null && isFinite(x[k.id]));
     if (con.length < 2) continue;
     con.sort((a, b) => k.mejor === 'bajo' ? a[k.id] - b[k.id] : b[k.id] - a[k.id]);
@@ -2924,6 +3080,20 @@ function renderDiagnostico() {
     (D.olRch ? `<p class="sub" style="margin:8px 0">${D.olRch.usada ? `El OL se toma de la bajada de RCH (como la columna G del taco). Valores encontrados: ${lista(D.olRch.valores)}.` : `No se encontró el OL en la bajada de RCH${D.olRch.muestras ? ` (la columna probada trae ${lista(D.olRch.valores)}, que no coinciden con los OL oficiales)` : ''}: se toma de SALIDA por planilla y, si no está, de BEES. Si la bajada trae el OL, indicá su encabezado o su letra en la hoja Columnas (Base RCH, Dato OL).`}</p>` : '') +
     ((D.rmdMes || []).length ? `<details><summary style="cursor:pointer;font-size:13px;color:var(--accent)">RMD por mes (para comparar con el dashboard)</summary><div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="l">Mes</th><th>Calificaciones leídas</th><th>Con chofer y OL</th><th>Prom. con chofer</th><th>Sin planilla</th><th>Prom. total (con + sin planilla)</th><th>No cuentan (EB / OL no propio)</th></tr></thead><tbody>${D.rmdMes.map(x => `<tr><td class="l">${nomMes(x.mes)}</td><td class="num">${n(x.leidas)}</td><td class="num">${n(x.asig)}</td><td class="num">${x.asig ? nf2.format(x.sumAsig / x.asig) : '—'}</td><td class="num">${n(x.sinPlan)}</td><td class="num">${(x.asig + x.sinPlan) ? nf2.format((x.sumAsig + x.sumSin) / (x.asig + x.sinPlan)) : '—'}</td><td class="num">${n(Math.max(0, x.leidas - x.asig - x.sinPlan))}</td></tr>`).join('')}</tbody></table></div></details>` : '') +
     ((D.fechas || []).length ? `<details${(D.fechas || []).some(x => x.malas) ? ' open' : ''}><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Fechas: cómo se leyó cada columna</summary><div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="l">Base</th><th class="l">Dato</th><th class="l">Formato detectado</th><th>No se pudieron leer</th><th class="l">Forma de las que fallan</th></tr></thead><tbody>${D.respaldo ? `<tr><td class="l" colspan="5">${n(D.respaldo)} fechas se tomaron de otra columna de fecha del mismo archivo (respaldo).</td></tr>` : ''}${D.fechas.map(x => `<tr><td class="l">${esc(x.origen)}</td><td class="l">${esc(x.campo)}</td><td class="l">${x.orden === 'mdy' ? 'mes/día/año (EE.UU.)' : 'día/mes/año'}</td><td class="num">${n(x.malas)}</td><td class="l">${lista(x.pat)}</td></tr>`).join('')}</tbody></table></div></details>` : '') +
+    (() => { const E = D.rec; if (!E) return ''; const n0 = v => nf0.format(v || 0);
+      const c = E.cols || {}; const col = (t, k) => t + ' ← <b>' + (c[k] ? '"' + esc(c[k]) + '"' : '(no encontrada)') + '</b>';
+      const ols = Object.entries(E.porOL || {}).sort((a, b) => (b[1][0] + b[1][1]) - (a[1][0] + a[1][1]));
+      return `<h3 style="margin:18px 0 6px;font-size:15px">Segundas vueltas (recargas) · SALIDA + REP465</h3><details open><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Control del cálculo</summary><p class="sub" style="margin:6px 0;white-space:normal">${E.falta ? '<b style="color:var(--bad)">' + esc(E.falta) + '</b><br>' : ''}${E.aviso ? '<b style="color:var(--warn)">' + esc(E.aviso) + '</b><br>' : ''}
+        Viajes de SALIDA (fecha + planilla): <b>${n0(E.viajes)}</b> · choferes-día: ${n0(E.choferDia)} · con más de una vuelta: ${n0(E.conRecarga)} · <b>recargas Mino (2+ clientes): ${n0(E.recMino)}</b> · <b>recargas SMK: ${n0(E.recSMK)}</b> · recargas Mino de 1 cliente (no cuentan): ${n0(E.recMino1)}.<br>
+        Orden por hora: choferes-día que en el archivo venían desordenados y se reordenaron por hora: <b>${n0(E.desordenados)}</b>${E.sinHora ? ` · <span style="color:var(--warn)">choferes-día con alguna salida sin hora (se usó el orden del archivo): ${n0(E.sinHora)}</span>` : ''}.<br>
+        Hora tomada de: SALIDA columna hora ${n0(E.horaDe.salida)} · SALIDA fecha con hora ${n0(E.horaDe.salidaFecha)} · REP465 ${n0(E.horaDe.rep465)} · sin hora ${n0(E.horaDe.ninguna)}.<br>
+        Clientes por viaje: REP465 (Cli) ${n0(E.cliDe.rep465)} · contados en RCH ${n0(E.cliDe.rch)} · sin dato ${n0(E.cliDe.ninguna)}. Canal: REP465 ${n0(E.canalDe.rep465)} · RCH ${n0(E.canalDe.rch)} · sin dato (Mino) ${n0(E.canalDe.defecto)}.<br>
+        REP465: ${n0(E.filas465)} filas · viajes de SALIDA encontrados en el REP465: ${n0(E.en465)}. Columnas: ${col('planilla', 'planilla')} · ${col('Cli', 'cli')} · ${col('fecha', 'fecha')} · ${col('hora', 'hora')} · ${col('canal', 'canal')}${E.sinChofer ? ` · filas de SALIDA sin DNI ni chofer: ${n0(E.sinChofer)}` : ''}.<br>
+        Por mes: ${Object.keys(E.meses || {}).sort().map(m => nomMes(m) + ' Mino ' + n0(E.meses[m][0]) + ' · SMK ' + n0(E.meses[m][1])).join(' | ') || '—'}</p>
+        ${ols.length ? `<div class="tablewrap" style="max-height:none;margin-top:6px;max-width:620px"><table><thead><tr><th class="l">OL (todo el período leído)</th><th>Recargas Mino</th><th>Viajes Mino 2+ cli</th><th>Recargas SMK</th><th>Viajes SMK</th></tr></thead><tbody>${ols.map(([o, x]) => `<tr><td class="l">${esc(o)}</td><td class="num">${n0(x[0])}</td><td class="num">${n0(x[2])}</td><td class="num">${n0(x[1])}</td><td class="num">${n0(x[3])}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${(E.desorden || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Ejemplos reordenados por hora (planilla hora · clientes · canal, en el orden final)</summary><div class="tablewrap" style="max-height:320px;margin-top:6px"><table><thead><tr><th class="l">Fecha</th><th class="l">Chofer</th><th class="l">Vueltas</th></tr></thead><tbody>${E.desorden.map(x => `<tr><td class="l">${fLarga(x.f)}</td><td class="l">${esc(x.chofer)}</td><td class="l">${x.v.map((t, i) => (i + 1) + 'ª ' + esc(t)).join(' → ')}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+        ${(E.ejemplos || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Detalle de recargas (primeras ${n0(E.ejemplos.length)})</summary><div class="tablewrap" style="max-height:360px;margin-top:6px"><table><thead><tr><th class="l">Fecha</th><th class="l">Chofer</th><th class="l">DNI</th><th class="l">OL</th><th class="l">Planilla</th><th>Hora</th><th>Clientes</th><th class="l">Canal</th><th class="l">Vuelta</th></tr></thead><tbody>${E.ejemplos.map(x => `<tr><td class="l">${fLarga(x[0])}</td><td class="l">${esc(x[1])}</td><td class="l">${esc(x[2])}</td><td class="l">${esc(x[3])}</td><td class="l">${esc(x[4])}</td><td class="num">${esc(x[5])}</td><td class="num">${esc(x[6])}</td><td class="l">${esc(x[7])}</td><td class="l">${esc(x[8])}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+      </details>`; })() +
     (() => { const A = D.ao; if (!A || (!A.filas && !A.flota)) return ''; const p1 = v => (100 * v).toFixed(1).replace('.', ',') + '%';
       const c = A.cols || {}; const col = (t, k) => t + ' ← <b>' + (c[k] ? '"' + esc(c[k]) + '"' : '(no encontrada)') + '</b>';
       const av = a => a && a[1] ? p1(a[0] / a[1]) + ' (' + nf0.format(a[1]) + ' viajes)' : '—';
@@ -3382,7 +3552,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-11-27 17:45';
+  const VERSION_TABLERO = '2026-12-09 recargas';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -3596,7 +3766,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
     const S0 = JSON.parse(JSON.stringify(S));
     const ofi = false;   /* la app de choferes muestra siempre el rechazo no oficial */
     const hs = new Map(); const H = async dni => { let h = hs.get(dni); if (!h) { h = (await shaHex('dimc:' + normDniApp(dni))).slice(0, 20); hs.set(dni, h); } return h; };
-    const kp = ACT_TABLA.filter(k => !k.pendiente);   /* Asset Occupation va oculto: no se muestra en la app, pero cuenta en "Todos los indicadores" igual que en el tablero */
+    const kp = ACT_TABLA.filter(k => !k.pendiente && !k.neutro);   /* Asset Occupation va oculto: no se muestra en la app, pero cuenta en "Todos los indicadores" igual que en el tablero */
     const periodos = [], nombres = {};
     /* combustible: solo se muestra en la app (media km/l del período y meta), no entra en el ranking ni en el puntaje */
     const combIdx = new Map(); for (const c of (DATA.combDet || [])) { const a = combIdx.get(c[1]); if (a) a.push(c); else combIdx.set(c[1], [c]); }
