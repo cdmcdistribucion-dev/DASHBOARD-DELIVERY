@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-09 recargas</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-11 recargas</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -1322,6 +1322,21 @@ function evaluar(e, rec) {
 }
 
 /* ---------- segundas vueltas (recargas) ---------- */
+let REC_DET = null;
+function descargarDetalleRecargas() {
+  if (!REC_DET || !REC_DET.length) { alert('El detalle está disponible después de tocar "Actualizar datos" en esta compu.'); return; }
+  const hh = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const q = v => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const filas = [['Fecha salida', 'Planilla', 'Chofer', 'DNI', 'OL', 'Hora salida', 'Clientes', 'Canal', 'Vuelta', 'Vueltas del día', 'Tipo', 'Cuenta en indicador']];
+  const l = REC_DET.slice().sort((a, b) => a.f.localeCompare(b.f) || String(a.dni).localeCompare(String(b.dni)) || a.vuelta - b.vuelta);
+  for (const v of l) {
+    const tipo = v.vuelta > 1 ? 'RECARGA' : 'PRIMERA VUELTA';
+    const cuenta = v.vuelta < 2 ? '' : !v.canal ? 'No (sin canal)' : v.canal === 'SMK' ? 'Recarga SMK' : (v.cli != null && v.cli >= 2 ? 'Recarga Mino' : 'No (Mino de 1 cliente)');
+    filas.push([v.f.split('-').reverse().join('/'), v.p, v.chofer, v.dni, mapOL(v.ol).ol, hh(v.hm), v.cli == null ? '' : v.cli, v.canal === 'SMK' ? 'Supermercados' : v.canal ? 'Minoristas' : 'Sin canal', v.vuelta, v.de, tipo, cuenta]);
+  }
+  const blob = new Blob(['\ufeff' + filas.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'detalle_viajes_recargas.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 /* Hora del día en minutos desde un valor de Excel: 0,25 (fracción) · fecha-hora (46000,25) · "06:15" · "6:15 p.m." · "09/12/2026 06:15".
    null si no trae hora (una fecha sola no tiene hora). */
 function horaMin(v) {
@@ -2251,7 +2266,7 @@ const planGrupo = new Map();
      la primera es la 1ra vuelta y las siguientes son recargas. Mino cuenta solo las recargas de 2 clientes o más; SMK, todas. */
   { const R = (raw.EXTRA['450'] || []).concat(raw.EXTRA['465'] || []);   /* el REP465 es el mismo reporte 4.50 */
     const E = D.rec = { viajes: 0, choferDia: 0, conRecarga: 0, recMino: 0, recSMK: 0, recMino1: 0, mino1: 0, desordenados: 0, sinHora: 0, sinCli: 0, sinCanal: 0, sinChofer: 0,
-      horaDe: { salida: 0, salidaFecha: 0, rep465: 0, ninguna: 0 }, cliDe: { rep465: 0, rch: 0, ninguna: 0 }, canalDe: { rep465: 0, rch: 0, defecto: 0 },
+      horaDe: { salida: 0, salidaFecha: 0, rep465: 0, ninguna: 0 }, cliDe: { rep465: 0, rch: 0, ninguna: 0 }, canalDe: { rch: 0, rchOtraFecha: 0, rep465: 0, ninguna: 0 }, cliOtraFecha: 0,
       filas465: R.length, en465: 0, cols: {}, porOL: {}, meses: {}, ejemplos: [], desorden: [] };
     const enc = new Set([...(raw.EXTRA_ENC['450'] || []), ...(raw.EXTRA_ENC['465'] || [])]);
     const pick = campo => { const al = (ALIAS['465'] || {})[campo] || [], l = [...enc];
@@ -2272,9 +2287,13 @@ const planGrupo = new Map();
     }
     const de465 = (p, f) => { const l = r465.get(p); if (!l) return null; let mejor = null, dm = 99;
       for (const x of l) { const d = x.f && f ? Math.abs((new Date(x.f) - new Date(f)) / 864e5) : (l.length === 1 ? 0 : 99); if (d <= 3 && d < dm) { dm = d; mejor = x; } } return mejor; };
-    /* RCH por fecha + planilla: clientes distintos y canal (el de la mayoría de los clientes), de respaldo */
-    const rchFP = new Map();
-    for (const x of rch) { const k = x.f + '|' + x.planilla; let o = rchFP.get(k); if (!o) rchFP.set(k, o = { cli: new Set(), Mino: 0, SMK: 0 }); o.cli.add(x.cliente); o[x.canal === 'SMK' ? 'SMK' : 'Mino']++; }
+    /* RCH por planilla (sin importar la fecha de RCH: la planilla puede salir otro día que su fecha): canal (el de la
+       mayoría de los clientes) y clientes distintos. Si la planilla se repite en varias fechas, se toma la más cercana a la salida. */
+    const rchP = new Map();
+    for (const x of rch) { if (!x.planilla) continue; let m = rchP.get(x.planilla); if (!m) rchP.set(x.planilla, m = new Map());
+      let o = m.get(x.f); if (!o) m.set(x.f, o = { f: x.f, cli: new Set(), Mino: 0, SMK: 0 }); o.cli.add(x.cliente); o[x.canal === 'SMK' ? 'SMK' : 'Mino']++; }
+    const deRch = (p, f) => { const m = rchP.get(p); if (!m) return null; if (m.has(f)) return m.get(f); let mejor = null, dm = Infinity;
+      for (const o of m.values()) { const d = Math.abs((new Date(o.f) - new Date(f)) / 864e5); if (d < dm) { dm = d; mejor = o; } } return mejor; };
     /* Un viaje por fecha + planilla de SALIDA */
     const viajes = [], vistos = new Set();
     for (const r of raw.SALIDA) {
@@ -2282,18 +2301,18 @@ const planGrupo = new Map();
       const k = f + '|' + p; if (vistos.has(k)) continue; vistos.add(k);
       const dni = llave(r.dni), ch = String(r.chofer || '').trim();
       if (!dni && !ch) { E.sinChofer++; continue; }
-      const x = de465(p, f), o = rchFP.get(k);
+      const x = de465(p, f), o = deRch(p, f);
       let hm = r._hm, hmDe = r._hmDe === 'hora' ? 'salida' : r._hmDe === 'fecha' ? 'salidaFecha' : '';
       if (hm == null && x && x.hm != null) { hm = x.hm; hmDe = 'rep465'; }
       E.horaDe[hmDe || 'ninguna']++;
       let cli = null, cliDe = 'ninguna';
       if (x && x.cli.length) { cli = x.cli.length > 1 && x.cli.every(y => y === x.cli[0]) ? x.cli[0] : (x.cli.length === 1 ? x.cli[0] : Math.max(...x.cli)); cliDe = 'rep465'; }
-      else if (o && o.cli.size) { cli = o.cli.size; cliDe = 'rch'; }
+      else if (o && o.cli.size) { cli = o.cli.size; cliDe = 'rch'; if (o.f !== f) E.cliOtraFecha++; }
       E.cliDe[cliDe]++;
-      let canal = '', canDe = 'defecto';
-      if (x && x.canal) { canal = x.canal; canDe = 'rep465'; }
-      else if (o) { canal = o.SMK > o.Mino ? 'SMK' : 'Mino'; canDe = 'rch'; }
-      else canal = 'Mino';
+      /* canal: directo de RCH por planilla; si la planilla no está en RCH, del 4.50; si no, queda sin canal (no se asume Mino) */
+      let canal = '', canDe = 'ninguna';
+      if (o && (o.SMK || o.Mino)) { canal = o.SMK > o.Mino ? 'SMK' : 'Mino'; canDe = o.f === f ? 'rch' : 'rchOtraFecha'; }
+      else if (x && x.canal) { canal = x.canal; canDe = 'rep465'; }
       E.canalDe[canDe]++;
       if (x) E.en465++;
       viajes.push({ g: f + '|' + (dni || 'N:' + norm(ch)), f, p, dni, chofer: ch, ol: String(r.ol || '').trim() || 'Sin OL', hm, ord: r._ord, cli, canal });
@@ -2303,7 +2322,9 @@ const planGrupo = new Map();
     Object.assign(E, { choferDia: st.choferDia, conRecarga: st.conRecarga, desordenados: st.desordenados, sinHora: st.sinHora });
     const hhmm = m => m == null ? 's/hora' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
     E.desorden = st.ejemplosDesorden.slice(0, 15).map(l => ({ f: l[0].f, chofer: l[0].chofer || l[0].dni, v: l.map(v => v.p + ' ' + hhmm(v.hm) + ' (' + (v.cli == null ? '?' : v.cli) + ' cli, ' + v.canal + ')') }));
+    REC_DET = viajes;   /* detalle completo, solo en esta compu (no se publica): botón "Descargar detalle de viajes" */
     for (const v of viajes) {
+      if (!v.canal) { E.sinCanal++; continue; }   /* sin canal: cuenta para el orden de las vueltas, no como recarga */
       const mino = v.canal !== 'SMK', rec = v.vuelta > 1;
       if (mino && v.cli == null) E.sinCli++;
       const cuentaMino = mino && v.cli != null && v.cli >= 2;
@@ -3087,8 +3108,9 @@ function renderDiagnostico() {
         Viajes de SALIDA (fecha + planilla): <b>${n0(E.viajes)}</b> · choferes-día: ${n0(E.choferDia)} · con más de una vuelta: ${n0(E.conRecarga)} · <b>recargas Mino (2+ clientes): ${n0(E.recMino)}</b> · <b>recargas SMK: ${n0(E.recSMK)}</b> · recargas Mino de 1 cliente (no cuentan): ${n0(E.recMino1)}.<br>
         Orden por hora: choferes-día que en el archivo venían desordenados y se reordenaron por hora: <b>${n0(E.desordenados)}</b>${E.sinHora ? ` · <span style="color:var(--warn)">choferes-día con alguna salida sin hora (se usó el orden del archivo): ${n0(E.sinHora)}</span>` : ''}.<br>
         Hora tomada de: SALIDA columna hora ${n0(E.horaDe.salida)} · SALIDA fecha con hora ${n0(E.horaDe.salidaFecha)} · REP465 ${n0(E.horaDe.rep465)} · sin hora ${n0(E.horaDe.ninguna)}.<br>
-        Clientes por viaje: REP465 (Cli) ${n0(E.cliDe.rep465)} · contados en RCH ${n0(E.cliDe.rch)} · sin dato ${n0(E.cliDe.ninguna)}. Canal: REP465 ${n0(E.canalDe.rep465)} · RCH ${n0(E.canalDe.rch)} · sin dato (Mino) ${n0(E.canalDe.defecto)}.<br>
+        Clientes por viaje: REP465 (Cli) ${n0(E.cliDe.rep465)} · contados en RCH ${n0(E.cliDe.rch)} · sin dato ${n0(E.cliDe.ninguna)}. Canal (por planilla en RCH): RCH misma fecha ${n0(E.canalDe.rch)} · RCH con otra fecha que la salida ${n0(E.canalDe.rchOtraFecha)} · 4.50 ${n0(E.canalDe.rep465)} · <b${E.canalDe.ninguna ? ' style="color:var(--warn)"' : ''}>sin canal (no cuentan) ${n0(E.canalDe.ninguna)}</b>.<br>
         Reporte 4.50 (REP465): ${n0(E.filas465)} filas · viajes de SALIDA encontrados en el 4.50: ${n0(E.en465)}. Columnas: ${col('planilla', 'planilla')} · ${col('Cli', 'cli')} · ${col('fecha', 'fecha')} · ${col('hora', 'hora')} · ${col('canal', 'canal')}${E.sinChofer ? ` · filas de SALIDA sin DNI ni chofer: ${n0(E.sinChofer)}` : ''}.<br>
+        <button type="button" class="btn" onclick="descargarDetalleRecargas()" style="margin:4px 0">Descargar detalle de viajes (Excel/CSV)</button> <span style="color:var(--muted)">todas las salidas con fecha de salida, hora, clientes, canal y vuelta</span><br>
         Por mes: ${Object.keys(E.meses || {}).sort().map(m => nomMes(m) + ' Mino ' + n0(E.meses[m][0]) + ' · SMK ' + n0(E.meses[m][1])).join(' | ') || '—'}</p>
         ${ols.length ? `<div class="tablewrap" style="max-height:none;margin-top:6px;max-width:620px"><table><thead><tr><th class="l">OL (todo el período leído)</th><th>Recargas Mino</th><th>Viajes Mino 2+ cli</th><th>Recargas SMK</th><th>Viajes SMK</th></tr></thead><tbody>${ols.map(([o, x]) => `<tr><td class="l">${esc(o)}</td><td class="num">${n0(x[0])}</td><td class="num">${n0(x[2])}</td><td class="num">${n0(x[1])}</td><td class="num">${n0(x[3])}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${(E.desorden || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Ejemplos reordenados por hora (planilla hora · clientes · canal, en el orden final)</summary><div class="tablewrap" style="max-height:320px;margin-top:6px"><table><thead><tr><th class="l">Fecha</th><th class="l">Chofer</th><th class="l">Vueltas</th></tr></thead><tbody>${E.desorden.map(x => `<tr><td class="l">${fLarga(x.f)}</td><td class="l">${esc(x.chofer)}</td><td class="l">${x.v.map((t, i) => (i + 1) + 'ª ' + esc(t)).join(' → ')}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
@@ -3552,7 +3574,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-09 recargas';
+  const VERSION_TABLERO = '2026-12-11 recargas';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
