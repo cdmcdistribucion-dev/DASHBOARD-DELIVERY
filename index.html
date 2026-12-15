@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-11 recargas</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-15 nexus</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -333,6 +333,14 @@ html{scroll-behavior:smooth}
         <h2>Choferes que no modularon</h2><p class="sub" id="motModSub"></p>
         <div id="motModRes"></div>
         <div class="tablewrap" style="max-height:none"><table id="tblMotMod"></table></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>% Utilización de Nexus</h2><p class="sub" id="nexSub"></p>
+      <div id="nexRes"></div>
+      <div class="grid2" style="grid-template-columns:1fr 1fr">
+        <div class="tablewrap" style="max-height:none"><table id="tblNexOl"></table></div>
+        <div class="tablewrap" style="max-height:420px"><table id="tblNexCh"></table></div>
       </div>
     </div>
   </section>
@@ -1319,6 +1327,16 @@ function evaluar(e, rec) {
   if (e.cond && !(e.cond.grupos ? e.cond.grupos.some(g => g.every(c => cumple(rec[c.key], c))) : cumple(rec[e.cond.key], e.cond))) return 0;
   if (e.op === 'contar') return e.key ? (String(rec[e.key] == null ? '' : rec[e.key]).trim() !== '' ? 1 : 0) : 1;
   return num(rec[e.key]);
+}
+
+/* ---------- utilización de Nexus ---------- */
+const COL_MOD_BEES = 'Z';   /* columna de BEES donde el chofer levanta la modulación */
+/* La celda indica una modulación si tiene dato y no es un "no" (vacío, -, 0, no, falso, no modulado, sin modulación) */
+function modBees(v) {
+  if (v === true) return true;
+  if (v == null || v === false || v === 0) return false;
+  const t = norm(String(v));
+  return !!t && !['0', 'no', 'n', 'false', 'falso', 'nomodulado', 'sinmodulacion', 'na', 'none', 'null'].includes(t) && !/^nomodul/.test(t);
 }
 
 /* ---------- segundas vueltas (recargas) ---------- */
@@ -2350,6 +2368,40 @@ const planGrupo = new Map();
     else if (!R.length) E.aviso = 'No está el reporte 4.50 / REP465 en la carpeta (un archivo con "450" en el nombre): los clientes por viaje se cuentan desde RCH';
     else if (!c.cli) E.aviso = 'El reporte 4.50 / REP465 no trae la columna "Cli": los clientes por viaje se cuentan desde RCH. Se puede indicar en la hoja "Columnas" (base 465, dato Cli).';
   }
+  /* % Utilización de Nexus: modulaciones que los choferes levantaron en BEES (columna Z) y que también están cargadas
+     en Nexus, por cliente + fecha. Se cuenta una vez por cliente y día. */
+  const nexusUso = [];
+  { const regs = raw.EXTRA['BEES'] || [], ord = raw.EXTRA_ORD && raw.EXTRA_ORD['BEES'], enc = raw.EXTRA_ENC['BEES'] || [];
+    const bb = CONFIG.bases.find(b => b.id === 'BEES') || {};
+    const cZ = colPorLetra(COL_MOD_BEES, ord), cF = resolverCol(bb.colFecha, enc), cC = resolverCol(bb.colCliente, enc), cP = resolverCol(bb.colPlanilla, enc);
+    const cO = bb.colOl ? (colPorLetra(bb.colOl, ord) || resolverCol(bb.colOl, enc)) : null;
+    const N = D.nexus = { filasBees: regs.length, col: cZ || '', colFecha: cF || '', colCliente: cC || '', valores: {}, mod: 0, enNexus: 0, ocultos: 0, nexusLeidas: raw.NEXUS.length };
+    const nexFC = new Set();
+    for (const r of raw.NEXUS) { const f = fechaTexto(r.fecha), c = cliN(r.cliente); if (f && c) nexFC.add(f + '|' + c); }
+    const canPC = new Map(), canFC = new Map();
+    for (const x of rch) { if (x.planilla && x.cliente && !canPC.has(x.planilla + '|' + x.cliente)) canPC.set(x.planilla + '|' + x.cliente, x.canal); if (x.cliente && !canFC.has(x.f + '|' + x.cliente)) canFC.set(x.f + '|' + x.cliente, x.canal); }
+    const vistos = new Set();
+    if (cZ && cF && cC) for (const r of regs) {
+      const z = r[cZ], zt = String(z == null ? '' : z).trim();
+      N.valores[zt || '(vacío)'] = (N.valores[zt || '(vacío)'] || 0) + 1;
+      if (!modBees(z)) continue;
+      const f = fechaTexto(r[cF]), c = cliN(r[cC]); if (!f || !c) continue;
+      const k = f + '|' + c; if (vistos.has(k)) continue; vistos.add(k);
+      const p = cP ? llaveP(r[cP]) : '';
+      const s = p ? (salPF.get(f + '|' + p) || sal.get(p)) : null;
+      const olTxt = (s && s.ol && s.ol !== 'Sin OL') ? s.ol : (cO ? String(r[cO] == null ? '' : r[cO]).trim() : '');
+      const o = olTxt ? mapOL(olTxt).ol : 'Sin OL';
+      const oculto = o === AGUANOR || (olTxt && olExcluido(olTxt, f));
+      const en = nexFC.has(k) ? 1 : 0;
+      if (oculto) { N.ocultos++; continue; }
+      N.mod++; N.enNexus += en;
+      nexusUso.push([f, c, o, s ? s.dni : '', canPC.get(p + '|' + c) || canFC.get(k) || '', en, p, zt, s ? s.chofer : '']);
+    }
+    N.valores = Object.entries(N.valores).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    if (!regs.length) N.falta = 'Falta la base BEES en la carpeta';
+    else if (!cZ) N.falta = 'No se encontró la columna ' + COL_MOD_BEES + ' en BEES';
+    else if (!cF || !cC) N.falta = 'No se encontraron la fecha o el cliente en BEES';
+  }
   const camposExtra = [];
   const kpis = [];
   const tienePal = raw.RCH.slice(0, 2000).some(r => r.pal !== undefined);
@@ -2565,7 +2617,7 @@ const planGrupo = new Map();
     detalle: rch.map(x => [x.f, x.planilla, x.cliente, mapOL(x.ol).ol === AGUANOR ? OL_OCULTO : mapOL(x.ol).ol, x.canal, x.S, x.V, x.X, x.pedRch, x.mod || '-', x.modTot, x.modEnt, x.modEntORch, x.hlRch, x.motRch, mapOL(x.ol).ol === AGUANOR ? '' : x.dni, x.conRch, x.chofer || '', x.olNO ? mapOL(x.olNO).ol : '', x.hlVta, x.olNOf || '', x.ped, mapOL(x.ol).ol === AGUANOR ? 1 : 0, x.olOfi ? (x.olOfi === OL_OCULTO ? OL_OCULTO : mapOL(x.olOfi).ol) : 'Aguanor', x.olOfiF, x.cand || null]),
     modoMod: CONFIG.modoMod,
     ajustes: { claveFiltro: CONFIG.claveFiltro, filtroInicial: CONFIG.filtroInicial, appComentarios: CONFIG.appComentarios || '' },
-    refacDet, refacNoDet, combDet, rmdDet, rmdCli, rmdUmbral: CONFIG.rmdDetractor, feedDet, feedCli,
+    nexusUso, refacDet, refacNoDet, combDet, rmdDet, rmdCli, rmdUmbral: CONFIG.rmdDetractor, feedDet, feedCli,
     modoViajes: CONFIG.modoViajes, olOculto: OL_OCULTO, olNoListar: [OL_OCULTO, SINPLAN, 'Sin OL'],
     filas, choferes, ols, kpis, campos: CAMPOS_NUCLEO.concat(camposExtra), config: raw.config,
     lectura: { fecha: new Date().toISOString(), archivos },
@@ -3208,8 +3260,10 @@ function renderMotivos() {
   const gR = agrupar(conTab, motivo);
   const rowsR = [...gR.entries()].map(([m, rs]) => ({ m, n: rs.length, ped: rs.reduce((a, x) => a + x[8], 0), hl: rs.reduce((a, x) => a + (x[13] || 0), 0) })).sort((a, b) => b.n - a.n);
   const nTotal = conR.filter(x => x[16] === 1).length, nParc = conR.filter(x => x[16] === 2).length;
+  /* % de rechazos modulados: solo con los rechazos totales (los parciales no entran en el %) */
+  const totR = conR.filter(x => x[16] === 1), nmTot = totR.filter(x => motivo(x) === 'No modulado').length;
   $('motRchSub').textContent = S.agMot === 'solo' ? 'Mostrando solo los rechazos que la bajada pasó a Aguanor. En la descarga figura el OL al que vuelven en el no oficial y de dónde salió.' : '';
-  $('motRchRes').innerHTML = `<div class="minis" style="margin-bottom:10px"><div class="mini"><span>Rechazos (total + parcial)</span><b>${nf0.format(nTot)}</b> <small>${nf0.format(nTotal)} totales · ${nf0.format(nParc)} parciales</small></div><div class="mini"><span>Modulados</span><b>${nf0.format(nTot - noModF.length)}</b> <small>${pctTxt(nTot - noModF.length, nTot)}</small></div><div class="mini"><span>No modulados</span><b>${nf0.format(noModF.length)}</b> <small>${pctTxt(noModF.length, nTot)}</small></div></div>${nRefMod ? `<p class="sub" style="margin:0 0 10px">Incluye en modulados ${nf0.format(nRefMod)} rechazo${nRefMod === 1 ? '' : 's'} parcial${nRefMod === 1 ? '' : 'es'} que se modul${nRefMod === 1 ? 'ó' : 'aron'} con refacturación.</p>` : ''}`;
+  $('motRchRes').innerHTML = `<div class="minis" style="margin-bottom:10px"><div class="mini"><span>Rechazos (total + parcial)</span><b>${nf0.format(nTot)}</b> <small>${nf0.format(nTotal)} totales · ${nf0.format(nParc)} parciales</small></div><div class="mini"><span>Modulados (rechazos totales)</span><b>${nf0.format(nTotal - nmTot)}</b> <small>${pctTxt(nTotal - nmTot, nTotal)} de ${nf0.format(nTotal)} totales</small></div><div class="mini"><span>No modulados (rechazos totales)</span><b>${nf0.format(nmTot)}</b> <small>${pctTxt(nmTot, nTotal)}</small></div></div><p class="sub" style="margin:0 0 10px">El % de modulados se calcula solo con los rechazos totales; los parciales no entran en el %.</p>${nRefMod ? `<p class="sub" style="margin:0 0 10px">Incluye en modulados ${nf0.format(nRefMod)} rechazo${nRefMod === 1 ? '' : 's'} parcial${nRefMod === 1 ? '' : 'es'} que se modul${nRefMod === 1 ? 'ó' : 'aron'} con refacturación.</p>` : ''}`;
   /* Export para los operadores: rechazos del período (con los filtros de OL, canal y chofer aplicados) */
   const expRch = soloNM => { const filas = conR.filter(x => !soloNM || motivo(x) === 'No modulado').sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : String(a[1]).localeCompare(String(b[1])));
     const solo = S.agMot === 'solo';
@@ -3228,17 +3282,40 @@ function renderMotivos() {
   }
   $('tblMotRch').innerHTML = `<thead><tr><th class="l">Motivo</th><th>Rechazos</th><th>%</th><th>Pedidos rech. total</th><th>HL rechazados</th><th>% HL</th></tr></thead><tbody>${rowsR.map(x => `<tr${x.m === 'No modulado' ? ' style="font-weight:600"' : ''}><td class="l" style="white-space:normal">${esc(x.m)}</td><td class="num">${nf0.format(x.n)}</td><td class="num">${pctTxt(x.n, nTab)}${barra(x.n, nTab)}</td><td class="num">${nf0.format(x.ped)}</td><td class="num">${nf1.format(x.hl)}</td><td class="num">${pctTxt(x.hl, hlTab)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Sin rechazos en el período.</td></tr>'}${rowsR.length ? `<tr class="total"><td class="l"><b>Total</b></td><td class="num"><b>${nf0.format(nTab)}</b></td><td class="num">100%</td><td class="num"><b>${nf0.format(rowsR.reduce((a, x) => a + x.ped, 0))}</b></td><td class="num"><b>${nf1.format(hlTab)}</b></td><td class="num">100%</td></tr>` : ''}</tbody>`;
   /* Choferes con rechazos no modulados, con su OL */
-  const gC = agrupar(conR.filter(x => x[15]), x => x[15]);
+  const gC = agrupar(totR.filter(x => x[15]), x => x[15]);   /* solo rechazos totales */
   const rowsC = [...gC.entries()].map(([dni, rs]) => { const nm = rs.filter(x => motivo(x) === 'No modulado'); return { dni, nombre: nombreChofer(dni), ol: rs[0][3], rch: rs.length, nm: nm.length, hl: nm.reduce((a, x) => a + (x[13] || 0), 0) }; }).filter(x => x.nm > 0).sort((a, b) => b.nm - a.nm || b.hl - a.hl);
   const sinChofer = noModF.filter(x => !x[15]).length;
-  $('motModSub').textContent = '';
+  $('motModSub').textContent = 'Solo rechazos totales.';
   const crit = modo => { let q = 0, e = 0, as = 0; for (const x of det) { const mt = x[9] !== '-' && (modo === 'todas' || x[16]) ? 1 : 0; const me = mt && !x[8] ? 1 : 0; q += mt; e += me; as += (x[8] || me) ? 1 : 0; } return { adh: as ? q / as : null, efe: q ? e / q : null }; };
   const cT = crit('todas'), cR = crit('rechazo'), activo = DATA.modoMod === 'rechazo' ? 'rechazo' : 'todas';
   const f = v => v == null ? '—' : nf1.format(v * 100) + '%';
   $('motModRes').innerHTML = '';
-  $('tblMotMod').innerHTML = `<thead><tr><th class="l">Chofer</th><th class="l">OL</th><th>Rechazos</th><th>Modulados</th><th>No modulados</th><th>% modulado</th><th>HL no modulados</th></tr></thead><tbody>${rowsC.map(x => `<tr data-dni="${esc(x.dni)}" style="cursor:pointer"><td class="l"><div class="who"><b>${esc(x.nombre)}</b><small>DNI ${esc(x.dni)}</small></div></td><td class="l">${esc(x.ol)}</td><td class="num">${nf0.format(x.rch)}</td><td class="num">${nf0.format(x.rch - x.nm)}</td><td class="num"><b>${nf0.format(x.nm)}</b></td><td class="num">${pctTxt(x.rch - x.nm, x.rch)}${barra(x.rch - x.nm, x.rch)}</td><td class="num">${nf1.format(x.hl)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Todos los rechazos del período tienen modulación.</td></tr>'}</tbody>
+  $('tblMotMod').innerHTML = `<thead><tr><th class="l">Chofer</th><th class="l">OL</th><th>Rechazos totales</th><th>Modulados</th><th>No modulados</th><th>% modulado</th><th>HL no modulados</th></tr></thead><tbody>${rowsC.map(x => `<tr data-dni="${esc(x.dni)}" style="cursor:pointer"><td class="l"><div class="who"><b>${esc(x.nombre)}</b><small>DNI ${esc(x.dni)}</small></div></td><td class="l">${esc(x.ol)}</td><td class="num">${nf0.format(x.rch)}</td><td class="num">${nf0.format(x.rch - x.nm)}</td><td class="num"><b>${nf0.format(x.nm)}</b></td><td class="num">${pctTxt(x.rch - x.nm, x.rch)}${barra(x.rch - x.nm, x.rch)}</td><td class="num">${nf1.format(x.hl)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Todos los rechazos del período tienen modulación.</td></tr>'}</tbody>
     <tfoot><tr><td colspan="7" class="l" style="white-space:normal;color:var(--muted);font-size:12px;padding-top:10px">Adherencia y efectividad del período con cada criterio (el marcado es el que usa el tablero; se cambia en la hoja General, "Modo modulación"):<br>${activo === 'todas' ? '▶ ' : ''}Mod Tot en todas las filas del cliente modulado: adherencia ${f(cT.adh)} · efectividad ${f(cT.efe)}<br>${activo === 'rechazo' ? '▶ ' : ''}Mod Tot solo en filas con rechazo (Modulación Unificada): adherencia ${f(cR.adh)} · efectividad ${f(cR.efe)}<br>Modulaciones leídas: Nexus ${nf0.format(DATA.diagnostico.modNexus || 0)} (${DATA.diagnostico.modNexusRango && DATA.diagnostico.modNexusRango.min ? fLarga(DATA.diagnostico.modNexusRango.min) + ' al ' + fLarga(DATA.diagnostico.modNexusRango.max) : 'sin fechas'}) · SIC ${nf0.format(DATA.diagnostico.modSic || 0)} (${DATA.diagnostico.modSicRango && DATA.diagnostico.modSicRango.min ? fLarga(DATA.diagnostico.modSicRango.min) + ' al ' + fLarga(DATA.diagnostico.modSicRango.max) : 'sin fechas'})</td></tr></tfoot>`;
   document.querySelectorAll('#tblMotMod tr[data-dni]').forEach(tr => tr.onclick = () => abrirChofer(tr.dataset.dni));
+}
+
+/* % Utilización de Nexus: modulaciones levantadas en BEES (col. Z) que también están en Nexus, por cliente + fecha */
+function renderNexus() {
+  const N = (DATA.diagnostico && DATA.diagnostico.nexus) || {}, r = rangoActual(), dni = dniSeleccionado();
+  if (!DATA.nexusUso) { $('nexSub').textContent = 'Tocá "Actualizar datos" para calcularlo.'; $('nexRes').innerHTML = ''; $('tblNexOl').innerHTML = ''; $('tblNexCh').innerHTML = ''; return; }
+  const l = DATA.nexusUso.filter(x => x[0] >= r.desde && x[0] <= r.hasta && (!S.ol || x[2] === S.ol) && (!S.canal || x[4] === S.canal) && (!dni || x[3] === dni));
+  const en = l.filter(x => x[5]).length, fuera = l.length - en;
+  $('nexSub').textContent = `Modulaciones que los choferes levantaron en BEES (columna ${COL_MOD_BEES}${N.col ? ' "' + N.col + '"' : ''}) y que también están cargadas en Nexus, comparando cliente y fecha. Se cuenta una vez por cliente y día.`;
+  $('nexRes').innerHTML = (N.falta ? `<p class="sub" style="color:var(--bad);margin:0 0 8px"><b>${esc(N.falta)}</b></p>` : '') +
+    `<div class="minis" style="margin-bottom:10px"><div class="mini"><span>% Utilización de Nexus</span><b>${pctTxt(en, l.length)}</b> <small>${nf0.format(en)} de ${nf0.format(l.length)}</small></div><div class="mini"><span>Modulaciones en BEES</span><b>${nf0.format(l.length)}</b> <small>clientes-día</small></div><div class="mini"><span>No cargadas en Nexus</span><b>${nf0.format(fuera)}</b> <small>${pctTxt(fuera, l.length)}</small></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"><button class="btn" id="btnExpNex">⬇ Descargar modulaciones BEES (${nf0.format(l.length)})</button><button class="btn" id="btnExpNexNo">⬇ Descargar no cargadas en Nexus (${nf0.format(fuera)})</button></div>`;
+  const exp = solo => { const out = [['Fecha', 'Cliente', 'Planilla', 'Operador logístico', 'Canal', 'Chofer', 'DNI', 'BEES columna ' + COL_MOD_BEES, '¿Está en Nexus?']];
+    for (const x of l.filter(x => !solo || !x[5]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : String(a[1]).localeCompare(String(b[1])))) out.push([fLarga(x[0]), x[1], x[6], x[2], x[4], x[8] || (x[3] ? nombreChofer(x[3]) : ''), x[3], x[7], x[5] ? 'Sí' : 'No']);
+    descargarCSV((solo ? 'modulaciones_no_cargadas_nexus_' : 'modulaciones_bees_nexus_') + r.desde + '_al_' + r.hasta + (S.ol ? '_' + S.ol.replace(/\W+/g, '') : '') + '.csv', out); };
+  $('btnExpNex').onclick = () => exp(false); $('btnExpNexNo').onclick = () => exp(true);
+  const fila = (a, b) => `<td class="num">${nf0.format(b)}</td><td class="num">${nf0.format(a)}</td><td class="num">${nf0.format(b - a)}</td><td class="num"><b>${pctTxt(a, b)}</b>${barra(a, b)}</td>`;
+  const gO = [...agrupar(l, x => x[2]).entries()].map(([o, rs]) => ({ o, n: rs.length, e: rs.filter(x => x[5]).length })).sort((a, b) => b.n - a.n);
+  $('tblNexOl').innerHTML = `<thead><tr><th class="l">OL</th><th>Modulaciones BEES</th><th>En Nexus</th><th>No cargadas</th><th>% utilización</th></tr></thead><tbody>${gO.map(x => `<tr><td class="l">${esc(x.o)}</td>${fila(x.e, x.n)}</tr>`).join('') || '<tr><td colspan="5" class="empty">Sin modulaciones en BEES en el período.</td></tr>'}${gO.length ? `<tr class="total"><td class="l"><b>Total</b></td>${fila(en, l.length)}</tr>` : ''}</tbody>`;
+  const gC = [...agrupar(l.filter(x => x[3]), x => x[3]).entries()].map(([d, rs]) => ({ d, ol: rs[0][2], n: rs.length, e: rs.filter(x => x[5]).length })).filter(x => x.n > x.e).sort((a, b) => (b.n - b.e) - (a.n - a.e) || a.e / a.n - b.e / b.n);
+  $('tblNexCh').innerHTML = `<thead><tr><th class="l">Chofer (con modulaciones no cargadas)</th><th class="l">OL</th><th>Modulaciones BEES</th><th>En Nexus</th><th>No cargadas</th><th>% utilización</th></tr></thead><tbody>${gC.map(x => `<tr data-dni="${esc(x.d)}" style="cursor:pointer"><td class="l"><div class="who"><b>${esc(nombreChofer(x.d))}</b><small>DNI ${esc(x.d)}</small></div></td><td class="l">${esc(x.ol)}</td>${fila(x.e, x.n)}</tr>`).join('') || '<tr><td colspan="6" class="empty">Todos los choferes cargaron sus modulaciones en Nexus.</td></tr>'}</tbody>
+    <tfoot><tr><td colspan="6" class="l" style="white-space:normal;color:var(--muted);font-size:12px;padding-top:10px">Valores leídos en la columna ${COL_MOD_BEES} de BEES (todo el período): ${(N.valores || []).map(([v, n]) => esc(v) + ' ' + nf0.format(n)).join(' · ') || '—'}. Cuentan como modulación los que tienen dato y no son "no", "falso", "0" o "-". Modulaciones de Aguanor u OL excluidos que no entran: ${nf0.format(N.ocultos || 0)}. Registros de Nexus leídos: ${nf0.format(N.nexusLeidas || 0)}.</td></tr></tfoot>`;
+  document.querySelectorAll('#tblNexCh tr[data-dni]').forEach(tr => tr.onclick = () => abrirChofer(tr.dataset.dni));
 }
 
 /* ---------- Refacturaciones (3 30 8 × Chat Tonic) ---------- */
@@ -3496,7 +3573,7 @@ function render() {
   if (S.vista === 'ol') renderOL();
   if (S.vista === 'dias') renderMatriz();
   if (S.vista === 'calidad') renderCalidad();
-  if (S.vista === 'motivos') renderMotivos();
+  if (S.vista === 'motivos') { renderMotivos(); renderNexus(); }
   if (S.vista === 'refac') renderRefac();
   if (S.vista === 'rmd') renderRmd();
   if (S.vista !== 'choferes') $('cntCh').textContent = filasChoferes().filter(x => x.viajes >= S.min).length;
@@ -3574,7 +3651,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-11 recargas';
+  const VERSION_TABLERO = '2026-12-15 nexus';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
