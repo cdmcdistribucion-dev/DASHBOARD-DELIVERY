@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-15 obvlc</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-17 olimpo</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -480,6 +480,7 @@ const CONFIG_DEF = {
     { codigo: 'obSMK', nombre: 'Ocupación de bodega SMK', meta: null, activo: true },
     { codigo: 'aoc', nombre: 'Asset Occupation', meta: null, activo: true },
     { codigo: 'obVLC', nombre: 'OB VLC', meta: null, activo: true },
+    { codigo: 'olimpo', nombre: 'Adaptación Olimpo', meta: null, activo: true },
     { codigo: 'recMino', nombre: 'Recargas Mino (2+ clientes)', meta: null, activo: true },
     { codigo: 'recSMK', nombre: 'Recargas SMK', meta: null, activo: true },
     { codigo: 'radio', nombre: 'Adherencia al radio', base: 'BEES', numerador: 'contar si AB = VERDADERO', denominador: 'contar AB', mejor: 'alto', meta: 0.90, formato: '%', activo: true },
@@ -505,13 +506,15 @@ const KPIS_NUCLEO = {
   /* OB VLC: paletas venta bruta / viajes, solo Rio de las Vueltas, Transporte Levon y Special Truck (sin Online)
      y sin los códigos de fletero 972 ni T3C */
   obVLC: { num: 'palVLC', den: 'viaVLC', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes VLC', soloResumen: true, requiere: 'pal' },
+  /* Adaptación Olimpo: viajes al CD Olimpo hechos con camiones adaptados con baranda / viajes al CD Olimpo */
+  olimpo: { num: 'olAd', den: 'olVia', fmt: 'pct', mejor: 'alto', tol: 0.05, lbl: 'viajes a CD Olimpo', sinPuntaje: true, requiere: 'olimpo' },
   obSMK: { num: 'palSMKP', den: 'viaSMK', fmt: 'dec', mejor: 'alto', tol: 0.05, lbl: 'viajes SMK', soloResumen: true, requiere: 'pal', general: { num: 'palP', den: 'viajes' } },
   /* Segundas vueltas (recargas): cantidad de viajes que no son la primera salida del chofer en el día (por hora de salida).
      Mino: solo las recargas de 2 clientes o más (columna Cli del REP465). Solo seguimiento: sin semáforo ni puntaje. */
   recMino: { num: 'recMino', den: 'vtMino', cuenta: true, fmt: 'cnt', mejor: 'bajo', neutro: true, tol: 0.1, lbl: 'viajes Mino de 2+ clientes', requiere: 'rec' },
   recSMK: { num: 'recSMK', den: 'vtSMK', cuenta: true, fmt: 'cnt', mejor: 'bajo', neutro: true, tol: 0.1, lbl: 'viajes SMK', requiere: 'rec' }
 };
-const CAMPOS_NUCLEO = ['refN', 'refD', 'hlVta', 'rmdDet', 'aoSum', 'aoN', 'modTotSA', 'modEntSA', 'modEntORchSA', 'viajesT', 'palP', 'palMinoP', 'palSMKP', 'viajesD', 'viajesC', 'viajesS', 'hlPedSA', 'hlRchSA', 'pedSA', 'pedRchSA', 'pal', 'palMino', 'palSMK', 'viaMino', 'viaSMK', 'viajes', 'ped', 'pedRch', 'hlPed', 'hlRch', 'modTot', 'modEnt', 'modEntORch', 'rmdSum', 'rmdN', 'recMino', 'recSMK', 'vtMino', 'vtSMK', 'palVLC', 'viaVLC'];
+const CAMPOS_NUCLEO = ['refN', 'refD', 'hlVta', 'rmdDet', 'aoSum', 'aoN', 'modTotSA', 'modEntSA', 'modEntORchSA', 'viajesT', 'palP', 'palMinoP', 'palSMKP', 'viajesD', 'viajesC', 'viajesS', 'hlPedSA', 'hlRchSA', 'pedSA', 'pedRchSA', 'pal', 'palMino', 'palSMK', 'viaMino', 'viaSMK', 'viajes', 'ped', 'pedRch', 'hlPed', 'hlRch', 'modTot', 'modEnt', 'modEntORch', 'rmdSum', 'rmdN', 'recMino', 'recSMK', 'vtMino', 'vtSMK', 'palVLC', 'viaVLC', 'olAd', 'olVia'];
 /* Datos de RCH/RMD que se pueden usar como numerador o denominador de un KPI nuevo */
 const REF_NUCLEO = {
   viajes: ['viajes', 'viajes'], pedidos: ['ped', 'pedidos'], pedidosrechazados: ['pedRch', 'pedidos rechazados'],
@@ -1148,9 +1151,11 @@ async function leerCarpeta(files, onProg) {
         for (const n of wb.SheetNames) {
           const res = matrizGenerica(hojaAMatriz(wb.Sheets[n]), b); res.hoja = n;
           res.ok = refs.filter(c => colPorLetra(c, res.encabezados) || resolverCol(c, res.encabezados)).length;
-          if (!mejor || res.ok > mejor.ok || (res.ok === mejor.ok && res.registros.length > mejor.registros.length)) mejor = res;
+          res.rep = b.id === '450' && /repartos/.test(norm(n)) && res.registros.length ? 1 : 0;   /* 4.50: la hoja BASE Repartos tiene los camiones ruteados */
+          if (!mejor || res.rep > mejor.rep || (res.rep === mejor.rep && (res.ok > mejor.ok || (res.ok === mejor.ok && res.registros.length > mejor.registros.length)))) mejor = res;
         }
         regs = mejor.registros;
+        if (b.id === '450') { raw.EXTRA_HOJA = raw.EXTRA_HOJA || {}; raw.EXTRA_HOJA['450'] = mejor.hoja; }
         const encS = raw.EXTRA_ENC[b.id] || (raw.EXTRA_ENC[b.id] = new Set());
         raw.EXTRA_ORD = raw.EXTRA_ORD || {}; raw.EXTRA_ORDN = raw.EXTRA_ORDN || {};
         /* Las letras (R, AB, AH…) se toman del archivo de la base con más filas: otro Excel con "BEES" en el nombre no cambia qué columna es la R */
@@ -1333,6 +1338,12 @@ function evaluar(e, rec) {
   if (e.op === 'contar') return e.key ? (String(rec[e.key] == null ? '' : rec[e.key]).trim() !== '' ? 1 : 0) : 1;
   return num(rec[e.key]);
 }
+
+/* ---------- Adaptación Olimpo ---------- */
+const CLIENTE_OLIMPO = '328583';   /* CD Olimpo: cobra si se va con camiones sin baranda */
+const CAMIONES_ADAPTADOS = ['617', 'ST2', 'L78', 'H54', 'H67', '011', 'OM5', '660', '601'];
+/* Código de camión comparable: mayúsculas sin espacios; los números con 3 dígitos (11 → 011) */
+function codCamion(v) { let t = String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, ''); if (/^\d{1,3}$/.test(t)) t = t.padStart(3, '0'); return t; }
 
 /* ---------- OB VLC ---------- */
 const OL_VLC = ['Rio de las Vueltas', 'Transporte Levon', 'Special Truck'];   /* nombres de la lista de OL (RDV, TL, ST) */
@@ -2014,7 +2025,7 @@ function procesar(raw) {
 
   /* Filas agregadas por fecha + chofer + OL + canal */
   const grupos = new Map();
-  const base = (f, dni, ol, canal) => ({ f, dni, ol, canal, viajesD: 0, viajesT: 0, viajesC: 0, viajesS: 0, pal: 0, palMino: 0, palSMK: 0, palP: 0, palMinoP: 0, palSMKP: 0, viaMino: 0, viaSMK: 0, viajes: 0, ped: 0, pedRch: 0, hlPed: 0, hlRch: 0, hlVta: 0, hlPedSA: 0, hlRchSA: 0, pedSA: 0, pedRchSA: 0, modTot: 0, modEnt: 0, modEntORch: 0, modTotSA: 0, modEntSA: 0, modEntORchSA: 0, aoSum: 0, aoN: 0, rmdDet: 0, rmdSum: 0, rmdN: 0, refN: 0, refD: 0, recMino: 0, recSMK: 0, vtMino: 0, vtSMK: 0, palVLC: 0, viaVLC: 0 });
+  const base = (f, dni, ol, canal) => ({ f, dni, ol, canal, viajesD: 0, viajesT: 0, viajesC: 0, viajesS: 0, pal: 0, palMino: 0, palSMK: 0, palP: 0, palMinoP: 0, palSMKP: 0, viaMino: 0, viaSMK: 0, viajes: 0, ped: 0, pedRch: 0, hlPed: 0, hlRch: 0, hlVta: 0, hlPedSA: 0, hlRchSA: 0, pedSA: 0, pedRchSA: 0, modTot: 0, modEnt: 0, modEntORch: 0, modTotSA: 0, modEntSA: 0, modEntORchSA: 0, aoSum: 0, aoN: 0, rmdDet: 0, rmdSum: 0, rmdN: 0, refN: 0, refD: 0, recMino: 0, recSMK: 0, vtMino: 0, vtSMK: 0, palVLC: 0, viaVLC: 0, olAd: 0, olVia: 0 });
   /* Viajes como el taco: cada fila de una planilla vale 1 / (filas de esa planilla).
      Así una planilla que reparte en Mino y SMK suma 1 viaje en total, repartido entre los canales. */
   const grupOL = new Map();
@@ -2425,6 +2436,36 @@ const planGrupo = new Map();
     else if (!cZ) N.falta = 'No se encontró la columna ' + COL_MOD_BEES + ' en BEES';
     else if (!cF || !cC) N.falta = 'No se encontraron la fecha o el cliente en BEES';
   }
+  /* Adaptación Olimpo: cada planilla con el cliente CD Olimpo en la bajada (RCH) es un viaje. El camión sale del 4.50
+     (hoja BASE Repartos, segunda columna "Cam") por planilla y fecha. % = viajes con camión adaptado / viajes a Olimpo. */
+  { const R = raw.EXTRA['450'] || [], ord = (raw.EXTRA_ORD && raw.EXTRA_ORD['450']) || [], enc = raw.EXTRA_ENC['450'] || new Set();
+    const pk = campo => { for (const al of (ALIAS['450'] || {})[campo] || []) { const k = resolverCol(al, enc); if (k) return k; } return null; };
+    const cams = ord.filter(h => h === 'cam' || /^cam_\d+$/.test(h));
+    const cCam = cams[1] || cams[0] || null, cF = pk('fecha'), cP = pk('planilla');
+    const O = D.olimpo = { viajes: 0, adaptados: 0, sinCamion: 0, hoja: (raw.EXTRA_HOJA || {})['450'] || '', colCam: cCam ? (cams[1] ? cCam + ' (2.ª columna "Cam")' : cCam + ' (única columna "Cam")') : '', camCols: cams, det: [] };
+    const cli = cliN(CLIENTE_OLIMPO), adapt = new Set(CAMIONES_ADAPTADOS.map(codCamion));
+    const camP = new Map();
+    if (cCam && cP) for (const r of R) { const p = llaveP(r[cP]); const c = codCamion(r[cCam]); if (!p || !c) continue;
+      const f = cF ? fechaTexto(r[cF]) : ''; let l = camP.get(p); if (!l) camP.set(p, l = []); if (!l.some(x => x.f === f && x.c === c)) l.push({ f, c }); }
+    const camDe = (p, f) => { const l = camP.get(p); if (!l) return ''; let m = null, dm = 99; for (const x of l) { const d = x.f && f ? Math.abs((new Date(x.f) - new Date(f)) / 864e5) : (l.length === 1 ? 0 : 99); if (d <= 3 && d < dm) { dm = d; m = x; } } return m ? m.c : ''; };
+    const vistos = new Set();
+    for (const x of rch) {
+      if (x.cliente !== cli || !x.planilla) continue;
+      const k = x.f + '|' + x.planilla; if (vistos.has(k)) continue; vistos.add(k);
+      const cam = camDe(x.planilla, x.f), ad = cam && adapt.has(cam) ? 1 : 0;
+      O.viajes++; O.adaptados += ad; if (!cam) O.sinCamion++;
+      const oculto = x.ol === OL_OCULTO || mapOL(x.ol).ol === AGUANOR || x.ol === 'Sin OL';
+      const o = oculto ? { ol: OL_OCULTO, orig: OL_OCULTO } : mapOL(x.ol), canal = x.canal || 'Mino';
+      const kk = 'O|' + x.f + '|' + (oculto ? '' : x.dni) + '|' + o.ol + '|' + canal;
+      let g = grupos.get(kk); if (!g) { g = base(x.f, oculto ? '' : x.dni, o.ol, canal); g.olOrig = o.orig; grupos.set(kk, g); }
+      g.olVia += 1; g.olAd += ad;
+      O.det.push([x.f, x.planilla, cam, ad, oculto ? 'Otros' : o.ol, x.chofer || '', x.dni || '']);
+    }
+    O.det.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0); O.det = O.det.slice(0, 400);
+    if (!R.length) O.falta = 'Falta el reporte 4.50 (BASE Repartos) para saber el camión de cada viaje';
+    else if (!cCam) O.falta = 'No se encontró la columna "Cam" en el 4.50';
+    else if (!cP) O.falta = 'No se encontró la planilla en el 4.50';
+  }
   const camposExtra = [];
   const kpis = [];
   const tienePal = raw.RCH.slice(0, 2000).some(r => r.pal !== undefined);
@@ -2438,6 +2479,7 @@ const planGrupo = new Map();
       if (kc.mejor) k.mejor = kc.mejor;   /* "Mejor" de la hoja KPIs (alto / bajo) manda sobre el valor por defecto */
       if (nuc.requiere === 'pal' && !tienePal) k.pendiente = 'Falta la columna "Paletas" en RCH';
       if (nuc.requiere === 'refac' && !(D.refac && D.refac.visitas)) k.pendiente = (D.refac && D.refac.falta) || 'Falta la bajada 3 30 8 o la de Chat Tonic en la carpeta';
+      if (nuc.requiere === 'olimpo' && !(D.olimpo && D.olimpo.viajes)) k.pendiente = (D.olimpo && D.olimpo.falta) || 'Sin viajes al CD Olimpo en las bases';
       if (nuc.requiere === 'rec' && !(D.rec && D.rec.viajes)) k.pendiente = (D.rec && D.rec.falta) || 'Falta la base SALIDA en la carpeta';
       if (nuc.requiere === 'ao' && !(D.ao && D.ao.viajes)) k.pendiente = (D.ao && D.ao.falta) || 'Falta el reporte 4.50 o el maestro de flota en la carpeta';
       kpis.push(k); continue;
@@ -2952,7 +2994,7 @@ const KPI_GENERAL = { id: 'general', nombre: 'Todos los indicadores (puntaje gen
 function puntajeGeneral(rows, kpis) {
   const ac = new Map(rows.map(x => [x, [0, 0]]));
   for (const k of kpis) {
-    if (k.neutro) continue;   /* indicadores de seguimiento (recargas): no entran en el puntaje */
+    if (k.neutro || k.sinPuntaje) continue;   /* indicadores de seguimiento (recargas): no entran en el puntaje */
     const con = rows.filter(x => x[k.id] != null && isFinite(x[k.id]));
     if (con.length < 2) continue;
     con.sort((a, b) => k.mejor === 'bajo' ? a[k.id] - b[k.id] : b[k.id] - a[k.id]);
@@ -3176,6 +3218,11 @@ function renderDiagnostico() {
     (D.olRch ? `<p class="sub" style="margin:8px 0">${D.olRch.usada ? `El OL se toma de la bajada de RCH (como la columna G del taco). Valores encontrados: ${lista(D.olRch.valores)}.` : `No se encontró el OL en la bajada de RCH${D.olRch.muestras ? ` (la columna probada trae ${lista(D.olRch.valores)}, que no coinciden con los OL oficiales)` : ''}: se toma de SALIDA por planilla y, si no está, de BEES. Si la bajada trae el OL, indicá su encabezado o su letra en la hoja Columnas (Base RCH, Dato OL).`}</p>` : '') +
     ((D.rmdMes || []).length ? `<details><summary style="cursor:pointer;font-size:13px;color:var(--accent)">RMD por mes (para comparar con el dashboard)</summary><div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="l">Mes</th><th>Calificaciones leídas</th><th>Con chofer y OL</th><th>Prom. con chofer</th><th>Sin planilla</th><th>Prom. total (con + sin planilla)</th><th>No cuentan (EB / OL no propio)</th></tr></thead><tbody>${D.rmdMes.map(x => `<tr><td class="l">${nomMes(x.mes)}</td><td class="num">${n(x.leidas)}</td><td class="num">${n(x.asig)}</td><td class="num">${x.asig ? nf2.format(x.sumAsig / x.asig) : '—'}</td><td class="num">${n(x.sinPlan)}</td><td class="num">${(x.asig + x.sinPlan) ? nf2.format((x.sumAsig + x.sumSin) / (x.asig + x.sinPlan)) : '—'}</td><td class="num">${n(Math.max(0, x.leidas - x.asig - x.sinPlan))}</td></tr>`).join('')}</tbody></table></div></details>` : '') +
     ((D.fechas || []).length ? `<details${(D.fechas || []).some(x => x.malas) ? ' open' : ''}><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Fechas: cómo se leyó cada columna</summary><div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="l">Base</th><th class="l">Dato</th><th class="l">Formato detectado</th><th>No se pudieron leer</th><th class="l">Forma de las que fallan</th></tr></thead><tbody>${D.respaldo ? `<tr><td class="l" colspan="5">${n(D.respaldo)} fechas se tomaron de otra columna de fecha del mismo archivo (respaldo).</td></tr>` : ''}${D.fechas.map(x => `<tr><td class="l">${esc(x.origen)}</td><td class="l">${esc(x.campo)}</td><td class="l">${x.orden === 'mdy' ? 'mes/día/año (EE.UU.)' : 'día/mes/año'}</td><td class="num">${n(x.malas)}</td><td class="l">${lista(x.pat)}</td></tr>`).join('')}</tbody></table></div></details>` : '') +
+    (() => { const O = D.olimpo; if (!O) return ''; const n0 = v => nf0.format(v || 0);
+      return `<h3 style="margin:18px 0 6px;font-size:15px">Adaptación Olimpo · cliente ${CLIENTE_OLIMPO}</h3><p class="sub" style="margin:6px 0;white-space:normal">${O.falta ? '<b style="color:var(--bad)">' + esc(O.falta) + '</b><br>' : ''}
+        Viajes al CD Olimpo (planillas con el cliente en la bajada): <b>${n0(O.viajes)}</b> · con camión adaptado: <b>${n0(O.adaptados)}</b> (${pctTxt(O.adaptados, O.viajes)}) · ${O.sinCamion ? '<span style="color:var(--warn)">sin camión en el 4.50: ' + n0(O.sinCamion) + ' (cuentan como no adaptados)</span>' : 'todos con camión en el 4.50'}.<br>
+        4.50: hoja "${esc(O.hoja || '?')}" · columna del camión: <b>${esc(O.colCam || 'no encontrada')}</b>${O.camCols && O.camCols.length ? ' · columnas "Cam" encontradas: ' + O.camCols.map(esc).join(', ') : ''}. Camiones adaptados: ${CAMIONES_ADAPTADOS.join(', ')}.</p>
+        ${(O.det || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Viajes al CD Olimpo (${n0(O.det.length)})</summary><div class="tablewrap" style="max-height:360px;margin-top:6px;max-width:760px"><table><thead><tr><th class="l">Fecha</th><th class="l">Planilla</th><th class="l">Camión</th><th class="l">Adaptado</th><th class="l">OL</th><th class="l">Chofer</th></tr></thead><tbody>${O.det.map(x => `<tr><td class="l">${fLarga(x[0])}</td><td class="l">${esc(x[1])}</td><td class="l">${esc(x[2] || 'sin dato')}</td><td class="l" style="color:var(--${x[3] ? 'good' : 'bad'})">${x[3] ? 'Sí' : 'No'}</td><td class="l">${esc(x[4])}</td><td class="l">${esc(x[5] || x[6])}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`; })() +
     (() => { const V = D.vlc; if (!V) return ''; const n0 = v => nf0.format(v || 0);
       return `<h3 style="margin:18px 0 6px;font-size:15px">OB VLC · paletas venta bruta / viajes</h3><p class="sub" style="margin:6px 0;white-space:normal">
         Filas de la bajada que entran: <b>${n0(V.filas)}</b> (${Object.entries(V.ol).map(([o, n]) => esc(o) + ' ' + n0(n)).join(' · ') || '—'}). Solo Rio de las Vueltas, Transporte Levon y Special Truck (Online no entra).<br>
@@ -3678,7 +3725,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-15 obvlc';
+  const VERSION_TABLERO = '2026-12-17 olimpo';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -3892,7 +3939,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
     const S0 = JSON.parse(JSON.stringify(S));
     const ofi = false;   /* la app de choferes muestra siempre el rechazo no oficial */
     const hs = new Map(); const H = async dni => { let h = hs.get(dni); if (!h) { h = (await shaHex('dimc:' + normDniApp(dni))).slice(0, 20); hs.set(dni, h); } return h; };
-    const kp = ACT_TABLA.filter(k => !k.pendiente && !k.neutro);   /* Asset Occupation va oculto: no se muestra en la app, pero cuenta en "Todos los indicadores" igual que en el tablero */
+    const kp = ACT_TABLA.filter(k => !k.pendiente && !k.neutro && !k.sinPuntaje);   /* Asset Occupation va oculto: no se muestra en la app, pero cuenta en "Todos los indicadores" igual que en el tablero */
     const periodos = [], nombres = {};
     /* combustible: solo se muestra en la app (media km/l del período y meta), no entra en el ranking ni en el puntaje */
     const combIdx = new Map(); for (const c of (DATA.combDet || [])) { const a = combIdx.get(c[1]); if (a) a.push(c); else combIdx.set(c[1], [c]); }
