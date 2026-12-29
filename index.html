@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-17 olimpo E</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-29 olimpo O11</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -1342,9 +1342,10 @@ function evaluar(e, rec) {
 /* ---------- Adaptación Olimpo ---------- */
 const CLIENTE_OLIMPO = '328583';   /* CD Olimpo: cobra si se va con camiones sin baranda */
 const COL_CAMION_450 = 'E';   /* 4.50, hoja BASE Repartos: columna "Camion" */
-const CAMIONES_ADAPTADOS = ['617', 'ST2', 'L78', 'H54', 'H67', '011', 'OM5', '660', '601'];
-/* Código de camión comparable: mayúsculas sin espacios; los números con 3 dígitos (11 → 011) */
-function codCamion(v) { let t = String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '').replace(/\.0+$/, ''); if (/^\d{1,3}$/.test(t)) t = t.padStart(3, '0'); return t; }
+const CAMIONES_ADAPTADOS = ['617', 'ST2', 'L78', 'H54', 'H67', 'O11', 'OM5', '660', '601'];   /* O11 es con letra O */
+/* Código de camión comparable: mayúsculas y sin ningún espacio (adelante, atrás, en el medio o espacios "duros" de Excel:
+   "ST 2 " → "ST2"); los números con 3 dígitos (11 → 011) */
+function codCamion(v) { let t = String(v == null ? '' : v).toUpperCase().replace(/[\s\u00A0\u2000-\u200D\u202F\u205F\u3000\uFEFF]+/g, '').replace(/\.0+$/, ''); if (/^\d{1,3}$/.test(t)) t = t.padStart(3, '0'); return t; }
 
 /* ---------- OB VLC ---------- */
 const OL_VLC = ['Rio de las Vueltas', 'Transporte Levon', 'Special Truck'];   /* nombres de la lista de OL (RDV, TL, ST) */
@@ -3727,7 +3728,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-17 olimpo E';
+  const VERSION_TABLERO = '2026-12-29 olimpo O11';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
