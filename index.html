@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-29 olimpo O11</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-30 olimpo det</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -303,6 +303,14 @@ html{scroll-behavior:smooth}
         <button class="link" data-goto="choferes">Ver ranking completo</button>
       </div>
       <ul class="watch" id="watch"></ul>
+    </div>
+    <div class="panel" id="olimpoDet" style="margin-top:12px" hidden>
+      <div class="panel-head">
+        <div><h2>Detalle de viajes al CD Olimpo</h2><p class="sub" id="olimpoSub"></p></div>
+        <button class="btn" id="btnExpOlimpo">⬇ Descargar detalle</button>
+      </div>
+      <div id="olimpoRes"></div>
+      <div class="tablewrap" style="max-height:420px;margin-top:10px"><table id="tblOlimpo"></table></div>
     </div>
   </section>
 
@@ -1945,6 +1953,9 @@ function procesar(raw) {
     x.modEnt = (x.modTot && !x.pedRch) ? 1 : 0;
     x.modEntORch = (x.pedRch || x.modEnt) ? 1 : 0;
     if (D.modDesdeRch && tiene('cMT')) { x.modTot = num(x.cMT) ? 1 : 0; if (tiene('cME')) x.modEnt = num(x.cME) ? 1 : 0; else x.modEnt = (x.modTot && !x.pedRch) ? 1 : 0; x.modEntORch = tiene('cMER') ? (num(x.cMER) ? 1 : 0) : ((x.pedRch || x.modEnt) ? 1 : 0); if (x.modTot && !x.mod) x.mod = 'Modulado'; }
+    /* Adherencia a la modulación: los no modulados se cuentan solo con rechazos totales; un rechazo parcial
+       sin modular no entra en el cálculo (si el parcial está modulado, sí cuenta como modulado) */
+    if (x.conRch === 2 && !x.modTot && x.modEntORch) { x.modEntORch = 0; D.parcNoModExcl = (D.parcNoModExcl || 0) + 1; }
   }
   if (calcRchMod) calcRchMod();
 
@@ -2440,6 +2451,7 @@ const planGrupo = new Map();
   }
   /* Adaptación Olimpo: cada planilla con el cliente CD Olimpo en la bajada (RCH) es un viaje. El camión sale del 4.50
      (hoja BASE Repartos, columna E "Camion") por planilla y fecha. % = viajes con camión adaptado / viajes a Olimpo. */
+  const olimpoViajes = [];
   { const R = raw.EXTRA['450'] || [], ord = (raw.EXTRA_ORD && raw.EXTRA_ORD['450']) || [], enc = raw.EXTRA_ENC['450'] || new Set();
     const pk = campo => { for (const al of (ALIAS['450'] || {})[campo] || []) { const k = resolverCol(al, enc); if (k) return k; } return null; };
     /* Camión: columna E "Camion" de la hoja BASE Repartos (si en la E no está "Camion", se busca esa columna por nombre) */
@@ -2463,6 +2475,7 @@ const planGrupo = new Map();
       let g = grupos.get(kk); if (!g) { g = base(x.f, oculto ? '' : x.dni, o.ol, canal); g.olOrig = o.orig; grupos.set(kk, g); }
       g.olVia += 1; g.olAd += ad;
       O.det.push([x.f, x.planilla, cam, ad, oculto ? 'Otros' : o.ol, x.chofer || '', x.dni || '']);
+      olimpoViajes.push([x.f, x.planilla, cam, ad, o.ol, x.chofer || '', oculto ? '' : (x.dni || ''), canal]);
     }
     O.det.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0); O.det = O.det.slice(0, 400);
     if (!R.length) O.falta = 'Falta el reporte 4.50 (BASE Repartos) para saber el camión de cada viaje';
@@ -2685,7 +2698,7 @@ const planGrupo = new Map();
     detalle: rch.map(x => [x.f, x.planilla, x.cliente, mapOL(x.ol).ol === AGUANOR ? OL_OCULTO : mapOL(x.ol).ol, x.canal, x.S, x.V, x.X, x.pedRch, x.mod || '-', x.modTot, x.modEnt, x.modEntORch, x.hlRch, x.motRch, mapOL(x.ol).ol === AGUANOR ? '' : x.dni, x.conRch, x.chofer || '', x.olNO ? mapOL(x.olNO).ol : '', x.hlVta, x.olNOf || '', x.ped, mapOL(x.ol).ol === AGUANOR ? 1 : 0, x.olOfi ? (x.olOfi === OL_OCULTO ? OL_OCULTO : mapOL(x.olOfi).ol) : 'Aguanor', x.olOfiF, x.cand || null]),
     modoMod: CONFIG.modoMod,
     ajustes: { claveFiltro: CONFIG.claveFiltro, filtroInicial: CONFIG.filtroInicial, appComentarios: CONFIG.appComentarios || '' },
-    nexusUso, refacDet, refacNoDet, combDet, rmdDet, rmdCli, rmdUmbral: CONFIG.rmdDetractor, feedDet, feedCli,
+    nexusUso, olimpoViajes, refacDet, refacNoDet, combDet, rmdDet, rmdCli, rmdUmbral: CONFIG.rmdDetractor, feedDet, feedCli,
     modoViajes: CONFIG.modoViajes, olOculto: OL_OCULTO, olNoListar: [OL_OCULTO, SINPLAN, 'Sin OL'],
     filas, choferes, ols, kpis, campos: CAMPOS_NUCLEO.concat(camposExtra), config: raw.config,
     lectura: { fecha: new Date().toISOString(), archivos },
@@ -2950,6 +2963,7 @@ function renderResumen() {
   });
 
   const k = KPIS.find(x => x.id === S.kpi);
+  renderOlimpoDet(k, r);
   document.getElementById('evoTitle').textContent = 'Evolución · ' + k.nombre;
   document.getElementById('lgSerie').textContent = k.nombre;
   const bR = document.getElementById('btnRankKpi');
@@ -3149,6 +3163,7 @@ function renderDiagnostico() {
       <tr><td class="l">Calificaciones RMD</td><td class="num">${n(D.rmdLeidas)}</td><td class="l" style="white-space:normal">asignadas a una planilla: ${n(D.rmdAsig)}${D.rmdVentana ? ` (${n(D.rmdVentana)} buscando la última entrega al cliente en los 7 días previos)` : ''} · sin planilla: ${n(D.rmdSinPlan)} (suman al RMD total, sin OL ni chofer) · de OL que no se muestra o EB: ${n(D.rmdAg)}</td></tr>
     </tbody></table>` +
     ((D.grupOL || []).length ? `<details open><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Operadores: cómo se agrupó cada OL de la bajada</summary><p class="sub" style="margin:6px 0">OL oficiales configurados: ${esc((D.olOficiales || []).join(', ') || '(ninguno: se muestra cada OL tal cual)')}. ${D.olDesdeBases ? n(D.olDesdeBases) + ' filas de RCH sin SALIDA tomaron el OL de ' + esc((D.olColBases || []).join(', ')) + '.' : (D.olColBases || []).length ? '' : 'No se encontró una columna de OL en BEES (se puede indicar en la hoja Bases, "Columna OL").'} Si un operador propio aparece como "no se muestra", agregá su nombre o código en la hoja "OL oficiales".</p><div class="tablewrap" style="max-height:320px"><table><thead><tr><th class="l">OL como viene en SALIDA / BEES</th><th class="l">Se muestra como</th><th>Planillas</th><th>Filas de RCH</th></tr></thead><tbody>${D.grupOL.map(x => `<tr><td class="l">${esc(x.ol)}</td><td class="l">${x.grupo === 'Aguanor (suma al total)' ? '<b style="color:var(--warn)">(no se muestra)</b>' : esc(x.grupo)}</td><td class="num">${n(x.planillas)}</td><td class="num">${n(x.filas)}</td></tr>`).join('')}</tbody></table></div></details>` : '') +
+    `<p class="sub" style="margin:6px 0">Adherencia a la modulación: los no modulados se cuentan solo con rechazos totales. Rechazos parciales sin modular que no entran en el cálculo: <b>${nf0.format(D.parcNoModExcl || 0)}</b>.</p>` +
     (D.rchMod ? `<details open><summary style="cursor:pointer;font-size:13px;color:var(--accent)">Modulación vista desde la bajada de rechazo</summary><p class="sub" style="margin:6px 0">Rechazos (total o parcial): ${n(D.rchMod.total)} · modulados: ${n(D.rchMod.modulados)} (${pctTxt(D.rchMod.modulados, D.rchMod.total)}) · no modulados: ${n(D.rchMod.total - D.rchMod.modulados)}. ${D.modDesdeRch ? 'La modulación se toma de la bajada de RCH (' + esc(D.modDesdeRch) + ').' : 'Cada fila de la bajada se busca por fecha + cliente en SIC + NEXUS para saber si fue modulada y el motivo (en RCH se usó la columna ' + esc(D.modIdxRch || 'Fecha') + '; en SIC + NEXUS, ' + esc(D.modFuente || 'la fecha principal') + ').'}</p><div style="display:flex;gap:16px;flex-wrap:wrap"><div class="tablewrap" style="max-height:none;flex:1;min-width:260px"><table><thead><tr><th class="l">Status de la modulación (rechazos modulados)</th><th>Rechazos</th></tr></thead><tbody>${D.rchMod.estados.map(([k, v]) => `<tr><td class="l">${esc(k)}</td><td class="num">${n(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="empty">—</td></tr>'}</tbody></table></div><div class="tablewrap" style="max-height:none;flex:1;min-width:260px"><table><thead><tr><th class="l">Rechazos no modulados: ¿el cliente tiene una modulación cerca?</th><th>Rechazos</th></tr></thead><tbody>${D.rchMod.noMod.map(([k, v]) => `<tr><td class="l">${esc(k)}</td><td class="num">${n(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="empty">—</td></tr>'}</tbody></table></div></div>${(D.rchMod.ejemplos || []).length ? `<p class="sub" style="margin:8px 0 4px">Ejemplos de rechazos no modulados cuyo cliente sí tiene una modulación cerca (para revisar en el taco):</p><div class="tablewrap" style="max-height:none;max-width:620px"><table><thead><tr><th class="l">Fecha del rechazo</th><th class="l">Cliente</th><th class="l">Fecha de la modulación</th></tr></thead><tbody>${D.rchMod.ejemplos.map(e => `<tr><td class="l">${fLarga(e[0])}</td><td class="l">${esc(e[1])}</td><td class="l">${fLarga(e[2])}</td></tr>`).join('')}</tbody></table></div>` : ''}${D.rchMod.alt ? `<p class="sub">${n(D.rchMod.alt)} modulaciones se encontraron leyendo la fecha al revés (mes/día), porque el archivo mezcla formatos.</p>` : ''}</details>` : '') +
     (() => { const C = D.ctl; if (!C) return ''; const r = rangoActual(); const V = D.rchVar || {};
       const n2 = v => (Math.round(v * 100) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n0 = v => nf0.format(Math.round(v));
@@ -3393,6 +3408,27 @@ function renderNexus() {
   $('tblNexCh').innerHTML = `<thead><tr><th class="l">Chofer (con modulaciones no cargadas)</th><th class="l">OL</th><th>Modulaciones BEES</th><th>En Nexus</th><th>No cargadas</th><th>% utilización</th></tr></thead><tbody>${gC.map(x => `<tr data-dni="${esc(x.d)}" style="cursor:pointer"><td class="l"><div class="who"><b>${esc(nombreChofer(x.d))}</b><small>DNI ${esc(x.d)}</small></div></td><td class="l">${esc(x.ol)}</td>${fila(x.e, x.n)}</tr>`).join('') || '<tr><td colspan="6" class="empty">Todos los choferes cargaron sus modulaciones en Nexus.</td></tr>'}</tbody>
     <tfoot><tr><td colspan="6" class="l" style="white-space:normal;color:var(--muted);font-size:12px;padding-top:10px">Valores leídos en la columna ${COL_MOD_BEES} de BEES (todo el período): ${(N.valores || []).map(([v, n]) => esc(v) + ' ' + nf0.format(n)).join(' · ') || '—'}. Cuentan como modulación los que tienen dato y no son "no", "falso", "0" o "-". Modulaciones de Aguanor u OL excluidos que no entran: ${nf0.format(N.ocultos || 0)}. Registros de Nexus leídos: ${nf0.format(N.nexusLeidas || 0)}.</td></tr></tfoot>`;
   document.querySelectorAll('#tblNexCh tr[data-dni]').forEach(tr => tr.onclick = () => abrirChofer(tr.dataset.dni));
+}
+
+/* Detalle del indicador Adaptación Olimpo: qué camiones se rutearon OK (adaptados) y, en los NO OK, con qué camión fue */
+function renderOlimpoDet(k, r) {
+  const box = document.getElementById('olimpoDet'); if (!box) return;
+  box.hidden = !(k && k.id === 'olimpo'); if (box.hidden) return;
+  if (!DATA.olimpoViajes) { document.getElementById('olimpoSub').textContent = 'Tocá "Actualizar datos" para ver el detalle.'; document.getElementById('olimpoRes').innerHTML = ''; document.getElementById('tblOlimpo').innerHTML = ''; return; }
+  const dni = dniSeleccionado();
+  const l = DATA.olimpoViajes.filter(x => x[0] >= r.desde && x[0] <= r.hasta && (!S.ol || x[4] === S.ol) && (!S.canal || x[7] === S.canal) && (!dni || x[6] === dni))
+    .sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : a[3] - b[3]);
+  const ok = l.filter(x => x[3]), no = l.filter(x => !x[3]);
+  const olTxt = o => o === OL_OCULTO ? 'Otros' : o;
+  const porCam = rows => [...agrupar(rows, x => x[2] || 'sin dato en el 4.50').entries()].map(([c, rs]) => [c, rs.length]).sort((a, b) => b[1] - a[1]);
+  const chips = (rows, color) => porCam(rows).map(([c, n]) => `<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:10px;border:1px solid var(--${color});white-space:nowrap"><b>${esc(c)}</b> · ${nf0.format(n)} ${n === 1 ? 'viaje' : 'viajes'}</span>`).join('') || '<span style="color:var(--muted)">—</span>';
+  document.getElementById('olimpoSub').textContent = `Cliente ${CLIENTE_OLIMPO} · ${nf0.format(l.length)} viajes en el período · camiones adaptados: ${CAMIONES_ADAPTADOS.join(', ')}`;
+  document.getElementById('olimpoRes').innerHTML = `<div class="minis" style="margin-bottom:8px"><div class="mini"><span>Viajes al CD Olimpo</span><b>${nf0.format(l.length)}</b></div><div class="mini"><span>OK (camión adaptado)</span><b style="color:var(--good)">${nf0.format(ok.length)}</b> <small>${pctTxt(ok.length, l.length)}</small></div><div class="mini"><span>NO OK (sin baranda)</span><b style="color:var(--bad)">${nf0.format(no.length)}</b> <small>${pctTxt(no.length, l.length)}</small></div></div>
+    <p class="sub" style="margin:4px 0;white-space:normal"><b style="color:var(--good)">Camiones OK:</b> ${chips(ok, 'good')}</p>
+    <p class="sub" style="margin:4px 0;white-space:normal"><b style="color:var(--bad)">Camiones NO OK:</b> ${chips(no, 'bad')}</p>`;
+  document.getElementById('tblOlimpo').innerHTML = `<thead><tr><th class="l">Fecha</th><th class="l">Planilla</th><th class="l">Camión</th><th class="l">Resultado</th><th class="l">OL</th><th class="l">Chofer</th></tr></thead><tbody>${l.map(x => `<tr><td class="l">${fLarga(x[0])}</td><td class="l">${esc(x[1])}</td><td class="l"><b>${esc(x[2] || 'sin dato')}</b></td><td class="l" style="color:var(--${x[3] ? 'good' : 'bad'});font-weight:600">${x[3] ? 'OK' : 'NO OK'}</td><td class="l">${esc(olTxt(x[4]))}</td><td class="l">${esc(x[5] || (x[6] ? nombreChofer(x[6]) : ''))}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Sin viajes al CD Olimpo en el período.</td></tr>'}</tbody>`;
+  document.getElementById('btnExpOlimpo').onclick = () => descargarCSV('adaptacion_olimpo_' + r.desde + '_al_' + r.hasta + '.csv',
+    [['Fecha', 'Planilla', 'Camión', 'Resultado', 'OL', 'Canal', 'Chofer', 'DNI']].concat(l.map(x => [fLarga(x[0]), x[1], x[2] || 'sin dato', x[3] ? 'OK' : 'NO OK', olTxt(x[4]), x[7], x[5] || (x[6] ? nombreChofer(x[6]) : ''), x[6]])));
 }
 
 /* ---------- Refacturaciones (3 30 8 × Chat Tonic) ---------- */
@@ -3728,7 +3764,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-29 olimpo O11';
+  const VERSION_TABLERO = '2026-12-30 olimpo det';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
