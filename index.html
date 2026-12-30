@@ -224,7 +224,7 @@ html{scroll-behavior:smooth}
 <header class="topbar">
   <div class="brand">
     <h1>DASHBOARD DISTRI</h1>
-    <small>KPIs de choferes y operadores logísticos · versión 2026-12-30 olimpo det</small>
+    <small>KPIs de choferes y operadores logísticos · versión 2026-12-30 nomod totales</small>
   </div>
   <div class="fresh">
     <span id="freshText"><span class="dot off"></span>Sin datos cargados</span>
@@ -3346,9 +3346,11 @@ function renderMotivos() {
   const MOD_REF = 'Modulado por refacturación';
   const motivo = x => x[9] && x[9] !== '-' ? x[9] : refacturado(x) ? MOD_REF : 'No modulado';
   const hlTot = conR.reduce((a, x) => a + (x[13] || 0), 0), nTot = conR.length;
-  const noModF = conR.filter(x => motivo(x) === 'No modulado');
+  /* Adherencia a la modulación: un no modulado solo cuenta si el rechazo es total; los parciales sin modular no cuentan */
+  const parcNM = x => x[16] === 2 && motivo(x) === 'No modulado';
+  const noModF = conR.filter(x => x[16] === 1 && motivo(x) === 'No modulado'), nParcNM = conR.filter(parcNM).length;
   const nRefMod = conR.filter(x => motivo(x) === MOD_REF).length;
-  const conTab = conR.filter(x => motivo(x) !== MOD_REF), nTab = conTab.length, hlTab = conTab.reduce((a, x) => a + (x[13] || 0), 0);   /* los refacturados cuentan como modulados, sin fila propia en la tabla */
+  const conTab = conR.filter(x => motivo(x) !== MOD_REF && !parcNM(x)), nTab = conTab.length, hlTab = conTab.reduce((a, x) => a + (x[13] || 0), 0);   /* los refacturados cuentan como modulados, sin fila propia en la tabla */
   const gR = agrupar(conTab, motivo);
   const rowsR = [...gR.entries()].map(([m, rs]) => ({ m, n: rs.length, ped: rs.reduce((a, x) => a + x[8], 0), hl: rs.reduce((a, x) => a + (x[13] || 0), 0) })).sort((a, b) => b.n - a.n);
   const nTotal = conR.filter(x => x[16] === 1).length, nParc = conR.filter(x => x[16] === 2).length;
@@ -3357,12 +3359,12 @@ function renderMotivos() {
   $('motRchSub').textContent = S.agMot === 'solo' ? 'Mostrando solo los rechazos que la bajada pasó a Aguanor. En la descarga figura el OL al que vuelven en el no oficial y de dónde salió.' : '';
   $('motRchRes').innerHTML = `<div class="minis" style="margin-bottom:10px"><div class="mini"><span>Rechazos (total + parcial)</span><b>${nf0.format(nTot)}</b> <small>${nf0.format(nTotal)} totales · ${nf0.format(nParc)} parciales</small></div><div class="mini"><span>Modulados (rechazos totales)</span><b>${nf0.format(nTotal - nmTot)}</b> <small>${pctTxt(nTotal - nmTot, nTotal)} de ${nf0.format(nTotal)} totales</small></div><div class="mini"><span>No modulados (rechazos totales)</span><b>${nf0.format(nmTot)}</b> <small>${pctTxt(nmTot, nTotal)}</small></div></div><p class="sub" style="margin:0 0 10px">El % de modulados se calcula solo con los rechazos totales; los parciales no entran en el %.</p>${nRefMod ? `<p class="sub" style="margin:0 0 10px">Incluye en modulados ${nf0.format(nRefMod)} rechazo${nRefMod === 1 ? '' : 's'} parcial${nRefMod === 1 ? '' : 'es'} que se modul${nRefMod === 1 ? 'ó' : 'aron'} con refacturación.</p>` : ''}`;
   /* Export para los operadores: rechazos del período (con los filtros de OL, canal y chofer aplicados) */
-  const expRch = soloNM => { const filas = conR.filter(x => !soloNM || motivo(x) === 'No modulado').sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : String(a[1]).localeCompare(String(b[1])));
+  const expRch = soloNM => { const filas = conR.filter(x => !soloNM || (x[16] === 1 && motivo(x) === 'No modulado')).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : String(a[1]).localeCompare(String(b[1])));
     const solo = S.agMot === 'solo';
     const out = [['Fecha', 'Planilla', 'Cliente', solo ? 'OL en la bajada' : 'Operador logístico', 'Canal', 'Chofer', 'DNI', 'Tipo de rechazo', 'Cajas pedidas', 'Cajas rechazadas', 'Cajas entregadas', 'HL rechazados', 'Motivo de rechazo (bajada)', 'Modulación (Nexus / SIC)'].concat(solo ? ['OL al que vuelve (no oficial)', 'De dónde salió', 'BEES: visita al cliente (±3 días)', 'BEES: planilla + cliente', 'BEES: planilla', 'D.Fletero', 'SALIDA: planilla esa fecha', 'SALIDA: planilla de otra fecha (no se usa)', 'D.Soc.Fletero', 'Cliente en la bajada (±30 días)'] : [])];
-    for (const x of filas) out.push([fLarga(x[0]), x[1], x[2], solo ? 'Aguanor' : (o => o === DATA.olOculto ? 'EB / otros' : o)(olRechazo(x)), x[4], x[17] || '', x[15] || '', x[16] === 1 ? 'Total' : 'Parcial', x[5], x[6], x[7], Math.round((x[13] || 0) * 1000) / 1000, x[14] || '', motivo(x)].concat(solo ? [x[18] || 'Queda en Aguanor', x[20] || ''].concat(x[25] || ['', '', '', '', '', '', '', '']) : []));
+    for (const x of filas) out.push([fLarga(x[0]), x[1], x[2], solo ? 'Aguanor' : (o => o === DATA.olOculto ? 'EB / otros' : o)(olRechazo(x)), x[4], x[17] || '', x[15] || '', x[16] === 1 ? 'Total' : 'Parcial', x[5], x[6], x[7], Math.round((x[13] || 0) * 1000) / 1000, x[14] || '', parcNM(x) ? 'No modulado (parcial: no cuenta)' : motivo(x)].concat(solo ? [x[18] || 'Queda en Aguanor', x[20] || ''].concat(x[25] || ['', '', '', '', '', '', '', '']) : []));
     const r = rangoActual(); descargarCSV((soloNM ? 'rechazos_no_modulados_' : 'rechazos_') + (S.agMot === 'solo' ? 'aguanor_' : '') + r.desde + '_al_' + r.hasta + (S.ol ? '_' + S.ol.replace(/\W+/g, '') : '') + '.csv', out); };
-  $('motRchRes').insertAdjacentHTML('beforeend', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"><button class="btn" id="btnExpRch">⬇ Descargar rechazos (${nf0.format(nTot)})</button><button class="btn" id="btnExpNM">⬇ Descargar no modulados (${nf0.format(noModF.length)})</button></div>`);
+  $('motRchRes').insertAdjacentHTML('beforeend', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px"><button class="btn" id="btnExpRch">⬇ Descargar rechazos (${nf0.format(nTot)})</button><button class="btn" id="btnExpNM">⬇ Descargar no modulados (${nf0.format(noModF.length)})</button></div><p class="sub" style="margin:0 0 10px">Los no modulados son solo rechazos totales. Rechazos parciales sin modular que no cuentan (no figuran en la tabla ni en la descarga de no modulados): ${nf0.format(nParcNM)}.</p>`);
   $('btnExpRch').onclick = () => expRch(false); $('btnExpNM').onclick = () => expRch(true);
   if (S.agMot === 'solo') {
     $('motRchRes').insertAdjacentHTML('beforeend', `<div style="margin:0 0 12px"><b>Buscar una planilla de Aguanor</b> <span class="sub">— qué dice cada fuente sobre quién atendió al cliente</span><br><input id="inPlanAg" placeholder="Número de planilla" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;margin-top:6px"> <button class="btn" id="btnPlanAg">Buscar</button><div id="outPlanAg"></div></div>`);
@@ -3764,7 +3766,7 @@ const FEED_HTML = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"
    - Si el navegador no permite recordar carpetas, usa el selector clásico.
    ===================================================================== */
 (function () {
-  const VERSION_TABLERO = '2026-12-30 olimpo det';
+  const VERSION_TABLERO = '2026-12-30 nomod totales';
   const g = id => document.getElementById(id);
   function mensaje(t, error) { const m = g('msg'); m.textContent = t; m.className = error ? 'err' : ''; }
   const hora = d => d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
